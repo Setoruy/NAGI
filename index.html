@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#070c1c">
+<meta name="description" content="Nagi — crece, esquiva y sobrevive en una arena de serpientes. Juega gratis en el navegador o en tu celular.">
+<title>Nagi — crece o sé comido</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="ui">
+
+  <!-- ====== HUD en partida ====== -->
+  <div id="hud" hidden>
+    <div class="hud-left">
+      <div class="stat">
+        <span class="stat-label">Masa</span>
+        <strong id="hud-score">0</strong>
+      </div>
+      <div class="stat-row">
+        <div class="stat small">
+          <span class="stat-label">Comidos</span>
+          <strong id="hud-kills">0</strong>
+        </div>
+        <div class="stat small">
+          <span class="stat-label">Puesto</span>
+          <strong id="hud-rank">—</strong>
+        </div>
+        <div class="stat small">
+          <span class="stat-label">Récord</span>
+          <strong id="hud-best">0</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-right">
+      <span class="board-title">Arena</span>
+      <ol id="hud-board"></ol>
+    </div>
+
+    <div id="hud-feed"></div>
+  </div>
+
+  <button id="boost-btn" hidden aria-label="Acelerar">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg>
+  </button>
+
+  <!-- ====== Menú ====== -->
+  <div id="screen-menu" class="screen">
+    <div class="panel">
+      <h1 class="logo">Nagi</h1>
+      <p class="tagline">Crece o sé comido</p>
+
+      <input id="name-input" type="text" maxlength="14" placeholder="tu nombre"
+             autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button id="play-btn" class="primary">Jugar</button>
+
+      <p class="record">Tu récord: <strong id="menu-best">0</strong></p>
+
+      <div class="how">
+        <div class="how-item">
+          <span class="how-key desktop-only">Mouse</span>
+          <span class="how-key touch-only">Arrastra</span>
+          <span>para girar</span>
+        </div>
+        <div class="how-item">
+          <span class="how-key desktop-only">Clic / Espacio</span>
+          <span class="how-key touch-only">2.º dedo</span>
+          <span>para acelerar</span>
+        </div>
+        <div class="how-item warn">
+          <span>Tu <strong>cabeza</strong> contra otro cuerpo, y mueres. Chocar contigo mismo no pasa nada.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====== Fin de partida ====== -->
+  <div id="screen-over" class="screen" hidden>
+    <div class="panel">
+      <h2 id="over-title">Te comieron</h2>
+
+      <div class="results">
+        <div class="result big">
+          <span class="stat-label">Masa</span>
+          <strong id="over-score">0</strong>
+        </div>
+        <div class="result">
+          <span class="stat-label">Comidos</span>
+          <strong id="over-kills">0</strong>
+        </div>
+        <div class="result">
+          <span class="stat-label">Puesto</span>
+          <strong id="over-rank">—</strong>
+        </div>
+        <div class="result">
+          <span class="stat-label">Récord</span>
+          <strong id="over-best">0</strong>
+        </div>
+      </div>
+
+      <button id="again-btn" class="primary">Otra vez</button>
+      <button id="menu-btn" class="ghost">Menú</button>
+    </div>
+  </div>
+
+  <!-- ====== Pausa ====== -->
+  <div id="screen-pause" class="screen soft" hidden>
+    <div class="panel small">
+      <h2>En pausa</h2>
+      <p class="tagline">Vuelve a esta pestaña para seguir</p>
+    </div>
+  </div>
+
+  <!-- ====== Navegador incompatible ====== -->
+  <div id="screen-fatal" class="screen" hidden>
+    <div class="panel">
+      <h2>No se puede jugar aquí</h2>
+      <p class="tagline"></p>
+    </div>
+  </div>
+
+</div>
+
+<script type="module" src="src/main.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Nagi — pruebas</title>
+<style>
+  body { font: 14px/1.6 ui-monospace, monospace; background: #070c1c; color: #eaf0ff; padding: 24px; }
+  h1 { font-size: 18px; }
+  .ok { color: #5df7a4; }
+  .fail { color: #ff4d7d; font-weight: 700; }
+  .group { margin-top: 18px; color: #8b9ac4; text-transform: uppercase; letter-spacing: .1em; font-size: 11px; }
+  #summary { margin-top: 24px; padding: 12px 16px; border-radius: 10px; border: 1px solid #2a3a6a; font-size: 16px; }
+</style>
+</head>
+<body>
+<h1>Nagi — pruebas de lógica</h1>
+<div id="out"></div>
+<div id="summary">corriendo…</div>
+
+<script type="module">
+import { normalizeAngle, angleDelta, turnToward, saturate, mixHex, TAU } from './src/utils.js';
+import { Trail } from './src/trail.js';
+import { SpatialGrid } from './src/grid.js';
+import { FoodField } from './src/food.js';
+import { Snake } from './src/snake.js';
+import { FOOD, SNAKE } from './src/config.js';
+
+const out = document.getElementById('out');
+let passed = 0, failed = 0;
+
+const group = (name) => {
+  const d = document.createElement('div');
+  d.className = 'group';
+  d.textContent = name;
+  out.appendChild(d);
+};
+
+function check(name, condition, detail) {
+  const d = document.createElement('div');
+  if (condition) {
+    passed++;
+    d.className = 'ok';
+    d.textContent = '  ✓ ' + name;
+  } else {
+    failed++;
+    d.className = 'fail';
+    d.textContent = '  ✗ ' + name + (detail ? '  → ' + detail : '');
+  }
+  out.appendChild(d);
+}
+
+const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol;
+
+// ---------------------------------------------------------------- ángulos
+group('utils · ángulos');
+
+check('normalizeAngle deja 0 en 0', near(normalizeAngle(0), 0));
+check('normalizeAngle reduce una vuelta entera', near(normalizeAngle(TAU), 0, 1e-9));
+check('normalizeAngle cae en (-PI, PI]', (() => {
+  for (let a = -20; a < 20; a += 0.37) {
+    const n = normalizeAngle(a);
+    if (n <= -Math.PI || n > Math.PI + 1e-9) return false;
+  }
+  return true;
+})());
+
+// Este es el bug clásico: girar 350 grados donde tocaba girar 10.
+check('angleDelta toma el camino corto cruzando PI',
+  near(angleDelta(3.0, -3.0), TAU - 6.0, 1e-9),
+  'dio ' + angleDelta(3.0, -3.0));
+check('angleDelta nunca supera PI en magnitud', (() => {
+  for (let a = -7; a < 7; a += 0.31)
+    for (let b = -7; b < 7; b += 0.29)
+      if (Math.abs(angleDelta(a, b)) > Math.PI + 1e-9) return false;
+  return true;
+})());
+
+check('turnToward no se pasa del objetivo',
+  near(turnToward(0, 0.1, 1.0), 0.1, 1e-9));
+check('turnToward respeta el paso máximo',
+  near(turnToward(0, 3.0, 0.5), 0.5, 1e-9));
+check('turnToward cruza PI por el lado corto', (() => {
+  const r = turnToward(3.0, -3.0, 0.1);
+  return r > 3.0 && r <= Math.PI + 1e-9;
+})(), 'dio ' + turnToward(3.0, -3.0, 0.1));
+
+// ---------------------------------------------------------------- curvas
+group('utils · curvas de crecimiento');
+
+check('saturate arranca en la base', near(saturate(0, 7, 26, 900), 7));
+check('saturate nunca alcanza el máximo', saturate(1e9, 7, 26, 900) < 26);
+check('saturate es monótona creciente', (() => {
+  let prev = -Infinity;
+  for (let m = 0; m < 5000; m += 50) {
+    const v = saturate(m, 7, 26, 900);
+    if (v < prev) return false;
+    prev = v;
+  }
+  return true;
+})());
+check('saturate también decrece si max < base', (() => {
+  let prev = Infinity;
+  for (let m = 0; m < 5000; m += 50) {
+    const v = saturate(m, 152, 120, 1500);
+    if (v > prev) return false;
+    prev = v;
+  }
+  return true;
+})());
+check('mixHex en t=0 y t=1 devuelve los extremos',
+  mixHex('#000000', '#ffffff', 0) === '#000000' &&
+  mixHex('#000000', '#ffffff', 1) === '#ffffff');
+
+// ---------------------------------------------------------------- trail
+group('trail · buffer circular');
+
+const t1 = new Trail(8);
+t1.push(0, 0); t1.push(1, 10); t1.push(2, 20);
+check('xAt(0) es el punto más nuevo', t1.xAt(0) === 2 && t1.yAt(0) === 20);
+check('xAt(2) es el más viejo guardado', t1.xAt(2) === 0);
+check('count crece hasta la capacidad', t1.count === 3);
+
+const t2 = new Trail(4);
+for (let i = 0; i < 10; i++) t2.push(i, 0);
+check('el buffer respeta su tope', t2.count === 4);
+check('al dar la vuelta conserva el orden',
+  t2.xAt(0) === 9 && t2.xAt(1) === 8 && t2.xAt(2) === 7 && t2.xAt(3) === 6,
+  [t2.xAt(0), t2.xAt(1), t2.xAt(2), t2.xAt(3)].join(','));
+
+// Rastro recto sobre el eje X: las muestras deben caer en múltiplos exactos.
+const t3 = new Trail(200);
+for (let i = 0; i <= 100; i++) t3.push(-i * 2, 0);
+const out3 = [];
+const n3 = t3.sampleInto(out3, 10, 50, 0, 0);
+check('sampleInto respeta la separación pedida',
+  n3 === 6 && near(out3[0].x, 0, 1e-4) && near(out3[1].x, -10, 1e-4) && near(out3[5].x, -50, 1e-4),
+  'n=' + n3 + ' xs=' + out3.slice(0, n3).map(p => p.x.toFixed(1)).join(','));
+check('sampleInto arranca exactamente en la cabeza que se le pasa', (() => {
+  const o = [];
+  t3.sampleInto(o, 10, 30, 5, 7);
+  return o[0].x === 5 && o[0].y === 7;
+})());
+check('sampleInto no excede el largo máximo', (() => {
+  const o = [];
+  const n = t3.sampleInto(o, 10, 35, 0, 0);
+  for (let i = 0; i < n; i++) if (Math.abs(o[i].x) > 35.001) return false;
+  return true;
+})());
+
+// ---------------------------------------------------------------- grid
+group('grid · rejilla espacial');
+
+const grid = new SpatialGrid(50);
+grid.insert(10, 10, 100);
+grid.insert(12, 12, 101);
+grid.insert(900, 900, 102);
+
+const found = [];
+grid.query(10, 10, 20, (i) => found.push(i));
+check('encuentra a los vecinos cercanos', found.includes(100) && found.includes(101));
+check('no arrastra a los lejanos', !found.includes(102));
+
+const negs = [];
+grid.insert(-120, -80, 200);
+grid.query(-120, -80, 10, (i) => negs.push(i));
+check('funciona con coordenadas negativas', negs.includes(200));
+
+grid.clear();
+const afterClear = [];
+grid.query(10, 10, 20, (i) => afterClear.push(i));
+check('clear deja la rejilla vacía', afterClear.length === 0);
+
+grid.insert(10, 10, 300);
+const reused = [];
+grid.query(10, 10, 20, (i) => reused.push(i));
+check('se puede reutilizar tras clear', reused.length === 1 && reused[0] === 300);
+
+// ---------------------------------------------------------------- snake
+group('snake · curvas de la serpiente');
+
+const s = new Snake({ id: 9, name: 'test', isPlayer: false, palette: ['#7b2ff7', '#2ee6d6'] });
+s.spawn(0, 0, 0, SNAKE.startMass);
+
+check('nace con cuerpo, no como un punto', s.segmentCount > 5, 'segmentos=' + s.segmentCount);
+check('el radio queda dentro de sus topes',
+  s.radius >= SNAKE.baseRadius && s.radius < SNAKE.maxRadius);
+
+const smallRadius = s.radius, smallTurn = s.turnRate, smallSpeed = s.speed;
+s.mass = 3000; s._recompute();
+check('crecer aumenta el radio', s.radius > smallRadius);
+check('crecer reduce la agilidad', s.turnRate < smallTurn);
+check('crecer reduce la velocidad', s.speed < smallSpeed);
+check('el radio nunca supera el máximo', s.radius < SNAKE.maxRadius);
+check('la agilidad nunca baja del mínimo', s.turnRate > SNAKE.minTurnRate);
+
+check('el degradado va de la cola a la cabeza', (() => {
+  const total = 20;
+  return s.colorForSegment(0, total) === s.bodyColors[s.bodyColors.length - 1] &&
+         s.colorForSegment(total - 1, total) === s.bodyColors[0];
+})());
+
+// ---------------------------------------------------------------- food
+group('food · economía');
+
+const field = new FoodField();
+const fake = {
+  mass: 400,
+  radius: 12,
+  segmentCount: 40,
+  segments: Array.from({ length: 40 }, (_, i) => ({ x: i * 10, y: 0 })),
+  bodyColors: ['#ff4fa3', '#2ee6d6'],
+};
+
+field.dropLoot(fake);
+let dropped = 0;
+for (const it of field.items) if (it.active) dropped += it.value;
+
+const expected = fake.mass * (1 - FOOD.dropLossRatio);
+check('el botín conserva el 75% de la masa',
+  near(dropped, expected, 0.5),
+  'soltó ' + dropped.toFixed(1) + ', esperaba ' + expected.toFixed(1));
+
+const before = field.activeCount;
+field.remove(0);
+check('remove baja el conteo de activos', field.activeCount === before - 1);
+const idx = field.add(5, 5, 2, '#ffffff');
+check('add reutiliza el hueco liberado', idx === 0 && field.activeCount === before);
+
+// ---------------------------------------------------------------- resumen
+const sum = document.getElementById('summary');
+sum.textContent = failed === 0
+  ? `Todas pasaron: ${passed}/${passed}`
+  : `FALLARON ${failed} de ${passed + failed}`;
+sum.className = failed === 0 ? 'ok' : 'fail';
+window.__testResults = { passed, failed };
+</script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+import { FOOD, WORLD_RADIUS } from './config.js';
+import { SpatialGrid } from './grid.js';
+import { randRange, randomPointInCircle, pick, TAU } from './utils.js';
+
+const PELLET_COLORS = [
+  '#ff4fa3',
+  '#ffd166',
+  '#2ee6d6',
+  '#8b5cf6',
+  '#5df7a4',
+  '#4cc9f0',
+  '#ff9f1c',
+];
+
+/**
+ * Los pellets del mapa. Se guardan en un pool con lista de libres: comer y soltar
+ * comida pasa cientos de veces por segundo y crear objetos nuevos cada vez sería
+ * regalarle trabajo al recolector de basura.
+ */
+export class FoodField {
+  constructor() {
+    this.items = [];
+    this.free = [];
+    this.grid = new SpatialGrid(90);
+  }
+
+  reset() {
+    this.items.length = 0;
+    this.free.length = 0;
+    for (let i = 0; i < FOOD.count; i++) {
+      const p = randomPointInCircle(WORLD_RADIUS * 0.97);
+      this.add(p.x, p.y, randRange(FOOD.minValue, FOOD.maxValue), pick(PELLET_COLORS));
+    }
+  }
+
+  add(x, y, value, color) {
+    const radius =
+      FOOD.minRadius +
+      ((value - FOOD.minValue) / (FOOD.maxValue - FOOD.minValue)) *
+        (FOOD.maxRadius - FOOD.minRadius);
+
+    const idx = this.free.length > 0 ? this.free.pop() : this.items.length;
+    const existing = this.items[idx];
+
+    if (existing === undefined) {
+      this.items[idx] = {
+        x,
+        y,
+        value,
+        radius: Math.max(FOOD.minRadius, Math.min(FOOD.maxRadius, radius)),
+        color: color || pick(PELLET_COLORS),
+        active: true,
+        phase: Math.random() * TAU,
+      };
+    } else {
+      existing.x = x;
+      existing.y = y;
+      existing.value = value;
+      existing.radius = Math.max(FOOD.minRadius, Math.min(FOOD.maxRadius, radius));
+      existing.color = color || pick(PELLET_COLORS);
+      existing.active = true;
+      existing.phase = Math.random() * TAU;
+    }
+    return idx;
+  }
+
+  remove(idx) {
+    const it = this.items[idx];
+    if (it === undefined || !it.active) return;
+    it.active = false;
+    this.free.push(idx);
+  }
+
+  get activeCount() {
+    return this.items.length - this.free.length;
+  }
+
+  rebuildGrid() {
+    this.grid.clear();
+    for (let i = 0; i < this.items.length; i++) {
+      const it = this.items[i];
+      if (it.active) this.grid.insert(it.x, it.y, i);
+    }
+  }
+
+  /** Repone lo comido para que el mapa nunca se vacíe. */
+  replenish() {
+    let missing = FOOD.count - this.activeCount;
+    while (missing-- > 0) {
+      const p = randomPointInCircle(WORLD_RADIUS * 0.97);
+      this.add(p.x, p.y, randRange(FOOD.minValue, FOOD.maxValue), pick(PELLET_COLORS));
+    }
+  }
+
+  /**
+   * Atrae hacia la cabeza los pellets cercanos y se come los que la tocan.
+   * El imán no es adorno: sin él, comer a alta velocidad se siente impreciso.
+   */
+  consume(snake, dt, onEat) {
+    const reach = snake.radius * FOOD.magnetRatio;
+    const eatDist = snake.radius * FOOD.eatRatio;
+
+    this.grid.query(snake.x, snake.y, reach, (i) => {
+      const it = this.items[i];
+      if (it === undefined || !it.active) return;
+
+      const dx = snake.x - it.x;
+      const dy = snake.y - it.y;
+      const d2 = dx * dx + dy * dy;
+      const hit = eatDist + it.radius;
+
+      if (d2 <= hit * hit) {
+        this.remove(i);
+        onEat(it.value);
+        return;
+      }
+
+      if (d2 <= reach * reach) {
+        const d = Math.sqrt(d2) || 1;
+        const pull = Math.min(d, FOOD.magnetSpeed * dt);
+        it.x += (dx / d) * pull;
+        it.y += (dy / d) * pull;
+      }
+    });
+  }
+
+  /**
+   * Convierte a una serpiente muerta en pellets repartidos por donde estaba su cuerpo.
+   * Se pierde una fracción para que la masa total del mundo no se infle sin control.
+   */
+  dropLoot(snake) {
+    const total = snake.mass * (1 - FOOD.dropLossRatio);
+    const count = Math.max(3, Math.round(total / FOOD.dropPelletMass));
+    const perPellet = total / count;
+    const segs = snake.segmentCount;
+
+    for (let i = 0; i < count; i++) {
+      let x, y;
+      if (segs > 0) {
+        const s = snake.segments[Math.floor((i / count) * segs)];
+        const jitter = snake.radius * 0.9;
+        x = s.x + randRange(-jitter, jitter);
+        y = s.y + randRange(-jitter, jitter);
+      } else {
+        x = snake.x + randRange(-20, 20);
+        y = snake.y + randRange(-20, 20);
+      }
+      this.add(
+        x,
+        y,
+        Math.min(FOOD.maxValue * 2.2, perPellet),
+        snake.bodyColors[i % snake.bodyColors.length]
+      );
+    }
+  }
+}
