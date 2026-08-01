@@ -9,10 +9,14 @@ import { buildBodyColors, colorForSegment, headColorOf, getSkin } from './skins.
  * y `boosting`, y nada más.
  */
 export class Snake {
-  constructor({ id, name, isPlayer, skin }) {
+  constructor({ id, name, isPlayer, isBot, skin }) {
     this.id = id;
     this.name = name;
+    // `isPlayer` = "es la que mira esta pantalla" (cámara, HUD).
+    // `isBot`    = "la mueve la IA". En el servidor hay muchas que no son
+    // ninguna de las dos: humanos remotos, movidos por la red.
     this.isPlayer = !!isPlayer;
+    this.isBot = !!isBot;
 
     this.trail = new Trail(SNAKE.trailCap);
     this.segments = [];
@@ -139,6 +143,64 @@ export class Snake {
 
   grow(mass) {
     this.mass += mass;
+  }
+
+  /**
+   * Coloca la serpiente donde dice la red.
+   *
+   * Solo viaja la cabeza: el cuerpo se reconstruye aquí con el mismo rastro y el
+   * mismo muestreo que en el modo solo. Mandar el cuerpo entero costaría más de
+   * cien veces el ancho de banda y no se vería mejor.
+   */
+  applyRemote(x, y, angle, mass, alive, boosting) {
+    const wasAlive = this.alive;
+    this.alive = alive;
+    this.boosting = boosting;
+    this.mass = mass;
+    this.angle = angle;
+    this.targetAngle = angle;
+    if (!alive) return;
+
+    const jumped = Math.hypot(x - this.x, y - this.y);
+    this.x = x;
+    this.y = y;
+    this._recompute();
+
+    // Al reaparecer, o si el salto es demasiado grande para ser movimiento real,
+    // se rehace el cuerpo recto. Continuar el rastro dibujaría una raya cruzando
+    // medio mapa desde donde estaba antes.
+    if (!wasAlive || !Number.isFinite(jumped) || jumped > 200) {
+      this.trail.resetLine(x, y, angle, this.bodyLength, SNAKE.trailPointSpacing);
+    } else {
+      this._extendTrail();
+    }
+    this.resample();
+  }
+
+  /**
+   * Acerca la serpiente predicha localmente a lo que dice el servidor.
+   *
+   * La predicción local y el servidor divergen un poco porque el mando tarda en
+   * llegar. Corregir de golpe da tirones; corregir una fracción por cuadro es
+   * invisible. Si la diferencia es enorme —moriste, reapareciste, o se perdió la
+   * conexión un rato— no hay nada que suavizar y se salta y punto.
+   */
+  reconcile(sx, sy, factor) {
+    const dx = sx - this.x;
+    const dy = sy - this.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 0.5) return;
+
+    if (d > 260) {
+      this.x = sx;
+      this.y = sy;
+      this.trail.resetLine(sx, sy, this.angle, this.bodyLength, SNAKE.trailPointSpacing);
+      this.resample();
+      return;
+    }
+
+    this.x += dx * factor;
+    this.y += dy * factor;
   }
 
   /** Color del segmento `i` de `total`. i = 0 es la cabeza. */

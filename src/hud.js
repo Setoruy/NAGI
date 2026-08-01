@@ -50,6 +50,9 @@ export class Hud {
     this._accum = 0;
 
     const player = world.player;
+    // En línea puede no haber jugador todavía: el roster llega un instante
+    // después de conectar, y el primer cuadro se dibuja antes que él.
+    if (!player) return;
     const score = player.alive ? player.mass : this._lastScore;
 
     if (score !== this._lastScore) {

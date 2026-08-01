@@ -25,6 +25,13 @@ import { FoodField } from './src/food.js';
 import { Snake } from './src/snake.js';
 import { SKINS, getSkin, buildBodyColors, colorForSegment } from './src/skins.js';
 import { Music, Sfx } from './src/audio.js';
+import {
+  MSG, messageType,
+  encodeSnapshot, decodeSnapshot,
+  encodeFoodInit, decodeFoodInit,
+  encodeFoodDelta, decodeFoodDelta,
+  encodeInput, decodeInput,
+} from './src/protocol.js';
 import { FOOD, SNAKE } from './src/config.js';
 
 const out = document.getElementById('out');
@@ -287,6 +294,104 @@ field.remove(0);
 check('remove baja el conteo de activos', field.activeCount === before - 1);
 const idx = field.add(5, 5, 2, '#ffffff');
 check('add reutiliza el hueco liberado', idx === 0 && field.activeCount === before);
+
+// ---------------------------------------------------------------- protocolo
+group('protocolo · ida y vuelta');
+
+// Un fallo de protocolo no lanza ningún error: el juego simplemente se ve raro
+// en el otro extremo. Por eso conviene comprobar la ida y la vuelta aquí, donde
+// sí falla ruidosamente.
+check('la instantánea conserva id, masa y estado', (() => {
+  const dentro = [
+    { id: 1, x: 100.4, y: -250.7, angle: 1.2, mass: 480, alive: true, boosting: true },
+    { id: 65535, x: -1699.9, y: 1699.9, angle: -3.0, mass: 0, alive: false, boosting: false },
+  ];
+  const { snakes } = decodeSnapshot(encodeSnapshot(7, dentro));
+  if (snakes.length !== 2) return false;
+  return (
+    snakes[0].id === 1 && snakes[0].mass === 480 &&
+    snakes[0].alive === true && snakes[0].boosting === true &&
+    snakes[1].id === 65535 && snakes[1].alive === false && snakes[1].boosting === false
+  );
+})());
+
+check('la instantánea conserva el tick', decodeSnapshot(encodeSnapshot(123456, [])).tick === 123456);
+
+// Las posiciones viajan cuantizadas. El error tiene que ser muy inferior al
+// radio de una serpiente, o las colisiones se verían en un sitio distinto de
+// donde ocurren.
+check('el error de posición se queda en décimas', (() => {
+  const puntos = [];
+  for (let v = -1700; v <= 1700; v += 37.3) puntos.push({ id: 1, x: v, y: -v, angle: 0, mass: 1, alive: true });
+  const { snakes } = decodeSnapshot(encodeSnapshot(0, puntos));
+  let peor = 0;
+  for (let i = 0; i < puntos.length; i++) {
+    peor = Math.max(peor, Math.abs(snakes[i].x - puntos[i].x), Math.abs(snakes[i].y - puntos[i].y));
+  }
+  return peor <= 0.05;
+})());
+
+check('el ángulo sobrevive con precisión de grados', (() => {
+  const dentro = [];
+  for (let a = -3.1; a <= 3.1; a += 0.37) dentro.push({ id: 1, x: 0, y: 0, angle: a, mass: 1, alive: true });
+  const { snakes } = decodeSnapshot(encodeSnapshot(0, dentro));
+  for (let i = 0; i < dentro.length; i++) {
+    // El ángulo se normaliza a 0..2π al viajar; se compara por el camino corto.
+    const d = Math.abs(normalizeAngle(snakes[i].angle - dentro[i].angle));
+    if (d > 0.03) return false;
+  }
+  return true;
+})());
+
+check('la comida conserva color, tipo y valor', (() => {
+  const items = [];
+  items[5] = { x: 12.3, y: -45.6, value: 2.5, kind: 'grain', color: '#ff4fa3', active: true };
+  items[9] = { x: -800, y: 800, value: 14, kind: 'loot', color: '#0e9488', active: true };
+  const fuera = decodeFoodInit(encodeFoodInit(items));
+  if (fuera.length !== 2) return false;
+  const grano = fuera.find((f) => f.index === 5);
+  const botin = fuera.find((f) => f.index === 9);
+  return (
+    grano && botin &&
+    grano.kind === 'grain' && grano.color === '#ff4fa3' &&
+    botin.kind === 'loot' && botin.color === '#0e9488' &&
+    Math.abs(botin.value - 14) < 0.3
+  );
+})());
+
+check('las diferencias de comida distinguen altas de bajas', (() => {
+  const items = [];
+  items[3] = { x: 1, y: 2, value: 2, kind: 'spark', color: '#ffd166', active: true };
+  const d = decodeFoodDelta(encodeFoodDelta([7, 8], [3], items));
+  return (
+    d.removed.length === 2 && d.removed[0] === 7 && d.removed[1] === 8 &&
+    d.added.length === 1 && d.added[0].index === 3 && d.added[0].kind === 'spark'
+  );
+})());
+
+check('el mando conserva rumbo y botones', (() => {
+  for (const a of [-3.14, -1, 0, 0.5, 3.14]) {
+    for (const boost of [true, false]) {
+      for (const resp of [true, false]) {
+        const r = decodeInput(encodeInput(a, boost, resp));
+        if (Math.abs(r.angle - a) > 0.001) return false;
+        if (r.boost !== boost || r.wantRespawn !== resp) return false;
+      }
+    }
+  }
+  return true;
+})());
+
+check('un mando fuera de rango no desborda el entero', (() => {
+  // Un cliente manipulado puede mandar cualquier número. Si el recorte fallara,
+  // el entero de 16 bits daría la vuelta y el rumbo saldría invertido.
+  const r = decodeInput(encodeInput(99999, false, false));
+  return Math.abs(r.angle) <= Math.PI + 0.001;
+})());
+
+check('el tipo de mensaje se lee sin decodificar el resto',
+  messageType(encodeSnapshot(0, [])) === MSG.SNAPSHOT &&
+  messageType(encodeInput(0, false, false)) === MSG.INPUT);
 
 // ---------------------------------------------------------------- audio
 group('audio · robustez');

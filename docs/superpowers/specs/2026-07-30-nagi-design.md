@@ -233,7 +233,7 @@ El juego se verifica ejecutándolo, pero la lógica pura se prueba aparte, en
 
 Todo lo de abajo se midió, no se estimó.
 
-- **Pruebas de lógica:** 46 de 46 pasan.
+- **Pruebas de lógica:** 55 de 55 pasan.
 - **Rendimiento en el peor caso** (todas al tamaño máximo, todas con decoración de
   cabeza, todas en cámara): 0.48 ms de dibujo + 0.55 ms de simulación = 1.03 ms
   por cuadro, el 6% del presupuesto de 16.7 ms.
@@ -291,8 +291,78 @@ reemplazar por WebGL sin tocar el resto.
 Multijugador real, skins, monedas, misiones, modos alternativos, cuentas, sonido.
 Todo eso es Fase 2, y se decide con datos de jugadores reales — no adivinando ahora.
 
-## Fase 2 (anotado, no comprometido)
+## Fase 2: multijugador real (hecha)
 
-Servidor autoritativo en WebSockets sobre Railway, con los bots actuales como relleno de
-salas vacías. El diseño ya lo contempla: `world.js` no asume que las serpientes se
-simulan localmente.
+Servidor autoritativo sobre WebSockets, con los bots como relleno. La apuesta del
+diseño original se cobró: `world.js` resultó no tocar el DOM, así que **el
+servidor importa y ejecuta exactamente los mismos archivos de simulación que el
+modo solo**. No hay dos versiones del juego que mantener en sincronía, que es de
+donde salen los bugs más caros de este tipo de proyectos. Ni una línea de
+`render.js` cambió.
+
+**Reparto de autoridad.** El servidor decide quién come, choca y muere. El
+cliente dibuja y opina sobre su propio rumbo. Tocar variables en la consola no da
+ventaja.
+
+**Las dos mitades del problema de latencia**, que se resuelven al revés una de
+otra:
+
+- *Los demás* se dibujan con 110 ms de retraso deliberado, interpolando entre dos
+  instantáneas ya recibidas. Se les ve un pelo tarde, pero fluido.
+- *Tu serpiente* se dibuja adelantada: se simula localmente con tu mando sin
+  esperar respuesta, y se acerca al estado del servidor una fracción por cuadro.
+  Sin esto, girar respondería con el retraso del viaje de ida y vuelta.
+
+**Solo viaja la cabeza.** Cada cliente reconstruye los cuerpos con el mismo
+muestreo del rastro que usa el modo solo. Un cuerpo de 150 cuentas serían 1.2 KB
+por serpiente y por envío: no cabría. Así son 10 bytes.
+
+**Nadie entra a la arena hasta mandar su primer rumbo.** Entre que el socket
+conecta y que el navegador empieza a dibujar pasan décimas; con la serpiente ya
+viva, salía recta y se estrellaba antes de que su dueño tocara nada.
+
+**Los bots ceden el sitio.** La población total se mantiene constante, así que la
+arena se siente igual de llena con dos personas que con veinte — la densidad era
+justamente lo que se calculó al elegir el radio del mundo.
+
+### De dónde sale el aforo de 20
+
+No de la potencia del servidor. Medido con clientes reales:
+
+| Aforo | Bajada por jugador | Salida total | Coste por tick |
+|---|---|---|---|
+| 20 | 7.4 KB/s | 1.2 Mbps | 4.5% |
+| 40 | 13.4 KB/s | 4.3 Mbps | 5.5% |
+| 80 | 25.6 KB/s | 16.4 Mbps | 7.7% |
+
+La CPU no es el límite: con 80 jugadores sigue en el 8% del presupuesto. El
+límite es el **ancho de banda, y crece al cuadrado** — cada jugador recibe datos
+de todos los demás, así que doblar la gente dobla también lo que recibe cada uno.
+A 80 jugadores serían ~16 Mbps sostenidos, que en una plataforma que cobra por
+tráfico se nota en la factura mucho antes que en el procesador.
+
+Veinte es además el aforo que la arena aguanta *como juego*: el mundo se
+dimensionó para unas dos docenas de serpientes.
+
+Para subirlo hay una palanca clara: mandar a cada cliente solo lo que tiene cerca
+en vez de el mundo entero. Eso aplana la curva de cuadrática a lineal. No está
+hecho porque a esta escala no hace falta, y complica el código sin ganar nada.
+
+### Verificación
+
+- 55 de 55 pruebas, incluidas 9 de ida y vuelta del protocolo. Un fallo de
+  formato binario no lanza ningún error: el juego solo se ve raro en el otro
+  extremo, así que se comprueba donde sí falla ruidosamente.
+- 20 clientes reales conectados a la vez; el 21 rechazado correctamente.
+- Ciclo completo de dos personas: entrar, nacer, verse, moverse, morir y volver.
+- Al desconectarse todos, los bots vuelven a llenar la arena.
+
+### Pendiente conocido
+
+- **Una sola arena.** Cuando se llene de verdad hará falta partir en salas.
+- **Si se pierde el foco de la pestaña, mueres.** El navegador frena el bucle de
+  dibujo y deja de mandar rumbo, pero el servidor sigue. Es el comportamiento
+  correcto de un juego en línea, no un fallo, pero conviene saberlo.
+- **Latencia real sin medir.** Todo esto se probó en la misma máquina. Falta ver
+  cómo se siente con 150 ms de por medio, que es lo que habrá contra un servidor
+  fuera del país.

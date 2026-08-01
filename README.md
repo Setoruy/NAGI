@@ -8,12 +8,22 @@ Vanilla JS y Canvas 2D. Sin dependencias, sin paso de compilación, sin `node_mo
 ## Jugar
 
 ```bash
-python3 -m http.server 5180
+npm install && npm start
 ```
 
-Y abre <http://localhost:5180>. Cualquier servidor estático sirve: son archivos
-sueltos. Abrir `index.html` con doble clic **no** funciona — los módulos ES
-necesitan `http://`, no `file://`.
+Y abre <http://localhost:8080>. Ese mismo proceso sirve el juego y hospeda la
+arena en línea. Abrir `index.html` con doble clic **no** funciona — los módulos
+ES necesitan `http://`, no `file://`.
+
+Hay dos modos:
+
+- **En línea** — todos comparten una arena que simula el servidor. El botón
+  muestra cuánta gente hay antes de entrar.
+- **Solo** — la partida corre entera en tu navegador, sin servidor. Sirve
+  también de respaldo si el servidor está caído.
+
+Para jugar solo basta con cualquier servidor estático (`python3 -m http.server`);
+el modo en línea necesita el de Node.
 
 ## Controles
 
@@ -60,11 +70,17 @@ src/
   render.js   Canvas 2D. El único archivo que sabe que existe un canvas.
   input.js    Traduce mouse/teclado/tacto a (ángulo deseado, acelerando)
   hud.js      Marcador, tabla de posiciones y avisos
+  protocol.js Formato binario cliente↔servidor. Lo importan los dos lados.
+  net.js      Cliente de red: interpolación de los demás, predicción de la tuya
+  remote-world.js  El mundo cuando lo simula el servidor. Misma forma que World.
   skins.js    Los aspectos disponibles: cómo se pinta el cuerpo y qué lleva la cabeza
   audio.js    Música y efectos, sintetizados en vivo; sin archivos de audio
   storage.js  Récord, nombre, criatura elegida y si la música está silenciada
   names.js    Nombres de los bots
   main.js     Arranque y cableado
+server/
+  server.js   HTTP + WebSockets + bucle de juego. Un solo proceso.
+  room.js     La arena autoritativa y su aforo
 ```
 
 ## Las tres decisiones que sostienen el rendimiento
@@ -81,6 +97,24 @@ brillo ya horneado, y después solo se estampa con `drawImage`.
 Medido en el peor caso (todas las serpientes al tamaño máximo): 0.6 ms de dibujo
 y 0.6 ms de simulación por cuadro, sobre un presupuesto de 16.7 ms.
 
+## Desplegar
+
+Railway (o cualquier sitio que sepa correr Node) necesita solo esto:
+
+- `npm start` como comando de arranque — ya está en `package.json`.
+- Escucha en `$PORT`, que Railway inyecta.
+
+Variables opcionales:
+
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `MAX_PLAYERS` | 20 | Aforo de la arena |
+| `TARGET_SNAKES` | 24 | Población total; los bots rellenan lo que falte |
+| `TICK_RATE` | 30 | Simulaciones por segundo |
+
+`GET /estado` devuelve jugadores, aforo y coste por tick. Sirve para vigilar si
+el aforo elegido aguanta.
+
 ## Notas
 
 - El multijugador es de bots. `world.js` no asume que las serpientes se simulan
@@ -91,7 +125,11 @@ y 0.6 ms de simulación por cuadro, sobre un presupuesto de 16.7 ms.
 - No hay archivos de audio: `audio.js` sintetiza música y efectos con osciladores.
   Un MP3 decente pesaría más que todo el juego junto.
 - La melodía está escrita nota por nota en `BARS`, y el volumen en `MUSIC_LEVEL`.
-- `window.__nagi` expone el mundo, el render y la cámara para depurar desde la consola.
+- `window.__nagi` expone el mundo, la red, el render y la cámara para depurar
+  desde la consola.
+- El servidor manda: come, choca y muere quien él diga. El cliente solo dibuja y
+  opina sobre su propio rumbo, así que tocar variables en la consola no da ventaja.
+- `?servidor=ws://otra-maquina:8080` apunta el cliente a otro servidor.
 - El service worker cachea agresivamente. Durante el desarrollo, sírvelo con
   `Cache-Control: no-store` o desregístralo, o no verás tus cambios.
 

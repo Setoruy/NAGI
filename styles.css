@@ -372,6 +372,41 @@ button.primary:active, button.ghost:active { transform: scale(0.97); }
 button.primary:hover { filter: brightness(1.08); }
 button.ghost:hover { color: var(--ink); background: rgba(60, 95, 150, 0.06); }
 
+/* ============ Red ============ */
+
+.badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 800;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.24);
+  vertical-align: middle;
+}
+
+.badge[hidden] { display: none; }
+
+.net-status {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+  min-height: 1em;
+}
+
+.net-status[hidden] { display: none; }
+.net-status.is-bad { color: var(--bad); }
+.net-status.is-busy { color: var(--accent-deep); }
+
+.board-players {
+  float: right;
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 700;
+  color: var(--accent-deep);
+}
+
 .record {
   margin: 16px 0 0;
   font-size: 13px;

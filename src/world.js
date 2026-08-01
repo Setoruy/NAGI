@@ -34,12 +34,16 @@ export class World {
 
     this._deaths = [];
     this._leaderboard = [];
+    this._nextId = 1;
+    this._usedNames = new Set();
   }
 
   reset(playerName, playerSkinId) {
     this.time = 0;
     this.events.length = 0;
     this.snakes.length = 0;
+    this._nextId = 1;
+    this._usedNames.clear();
     this.food.reset();
 
     const player = new Snake({
@@ -51,20 +55,7 @@ export class World {
     this.player = player;
     this.snakes.push(player);
 
-    const names = pickNames(BOTS.count);
-    for (let i = 0; i < BOTS.count; i++) {
-      const bot = new Snake({
-        id: i + 1,
-        name: names[i],
-        isPlayer: false,
-        // Skins al azar entre los bots: una arena donde todos son iguales se
-        // siente artificial, y los animales son justamente lo que da vida.
-        skin: pick(SKINS),
-      });
-      bot.ai = makePersonality();
-      bot.respawnIn = 0;
-      this.snakes.push(bot);
-    }
+    for (let i = 0; i < BOTS.count; i++) this._createBot();
 
     // El jugador queda creado pero sin nacer: así el menú puede mostrar la arena
     // ya en movimiento, que se ve mucho mejor que una pantalla quieta.
@@ -78,6 +69,119 @@ export class World {
     this._rebuildBodyGrid();
     this.food.rebuildGrid();
     this._updateLeaderboard();
+  }
+
+  /**
+   * Arena de servidor: solo bots, sin jugador local.
+   *
+   * Los humanos entran después con addHuman(). Todo lo demás —comida, choques,
+   * botín, IA— es exactamente el mismo código que corre en el modo solo, y esa
+   * es la razón de que el servidor no sea un segundo juego que mantener.
+   */
+  resetArena(targetSnakes) {
+    this.time = 0;
+    this.events.length = 0;
+    this.snakes.length = 0;
+    this.player = null;
+    this._nextId = 1;
+    this._usedNames.clear();
+    this.food.reset();
+
+    for (let i = 0; i < targetSnakes; i++) {
+      const bot = this._createBot();
+      this._spawnBot(bot, true);
+    }
+
+    this._rebuildBodyGrid();
+    this.food.rebuildGrid();
+    this._updateLeaderboard();
+  }
+
+  _createBot() {
+    const bot = new Snake({
+      id: this._nextId++,
+      name: this._takeName(),
+      isBot: true,
+      // Skins al azar entre los bots: una arena donde todos son iguales se
+      // siente artificial, y los animales son justamente lo que da vida.
+      skin: pick(SKINS),
+    });
+    bot.ai = makePersonality();
+    bot.respawnIn = 0;
+    this.snakes.push(bot);
+    return bot;
+  }
+
+  /** Un nombre sin repetir mientras queden libres. Dos "Kraken" en la misma
+   *  tabla delatan al instante que del otro lado no hay nadie. */
+  _takeName() {
+    for (let i = 0; i < 12; i++) {
+      const n = pickNames(1)[0];
+      if (!this._usedNames.has(n)) {
+        this._usedNames.add(n);
+        return n;
+      }
+    }
+    return 'jugador' + Math.floor(Math.random() * 900 + 100);
+  }
+
+  /**
+   * Suma una serpiente controlada por una persona a través de la red.
+   *
+   * Nace MUERTA a propósito. Entre que el socket conecta y que el navegador
+   * empieza a dibujar y a mandar rumbo pasan unas décimas; si la serpiente
+   * entrara ya viva, saldría recta hacia donde mirase y se estrellaría antes de
+   * que su dueño llegue a tocar nada. Reaparece con el primer mando que llegue.
+   */
+  addHuman({ name, skinId }) {
+    const snake = new Snake({
+      id: this._nextId++,
+      name: (name || 'jugador').slice(0, 14),
+      isBot: false,
+      skin: getSkin(skinId || DEFAULT_SKIN_ID),
+    });
+    snake.alive = false;
+    snake.mass = SNAKE.startMass;
+    this.snakes.push(snake);
+    return snake;
+  }
+
+  /** Devuelve a la vida a una persona que pidió revancha. */
+  respawnHuman(snake) {
+    const spot = this._findSpawnSpot();
+    snake.spawn(spot.x, spot.y, Math.atan2(-spot.y, -spot.x), SNAKE.startMass);
+    return snake;
+  }
+
+  removeSnake(snake) {
+    const i = this.snakes.indexOf(snake);
+    if (i >= 0) this.snakes.splice(i, 1);
+  }
+
+  /**
+   * Mantiene constante la población total quitando o poniendo bots según cuánta
+   * gente real haya.
+   *
+   * La densidad es lo que decide si la arena se siente viva o vacía —se calculó
+   * al elegir el radio del mundo— y no puede depender de cuántos humanos hubo la
+   * suerte de tener conectados en ese momento.
+   */
+  balanceBots(targetTotal) {
+    const bots = this.snakes.filter((s) => s.isBot);
+    const humans = this.snakes.length - bots.length;
+    let want = Math.max(0, targetTotal - humans);
+
+    while (bots.length > want) {
+      const victim = bots.pop();
+      // Se va sin dejar botín: no es una muerte, es que nunca estuvo.
+      this.removeSnake(victim);
+    }
+
+    while (bots.length < want) {
+      const bot = this._createBot();
+      this._spawnBot(bot, false);
+      bots.push(bot);
+    }
   }
 
   /** Hace nacer al jugador en un hueco despejado. Se llama al pulsar Jugar. */
@@ -96,8 +200,11 @@ export class World {
 
     // 1. Los bots deciden. Usan la rejilla del cuadro anterior: un cuadro de
     //    retraso es invisible y evita reconstruirla dos veces.
+    //
+    //    La condición mira `isBot` y no "no es el jugador" porque en el servidor
+    //    hay muchos humanos: a todos ellos les escribe el rumbo la red, no la IA.
     for (const s of this.snakes) {
-      if (s.alive && !s.isPlayer) thinkBot(s, this, dt);
+      if (s.alive && s.isBot) thinkBot(s, this, dt);
     }
 
     // 2. Todos avanzan.
@@ -218,21 +325,24 @@ export class World {
 
     this.events.push({
       type: 'death',
+      id: snake.id,
       name: snake.name,
       isPlayer: snake.isPlayer,
       by: killer ? killer.name : null,
+      byId: killer ? killer.id : -1,
       byPlayer: killer ? killer.isPlayer : false,
       mass: snake.mass,
     });
 
-    if (!snake.isPlayer) {
+    // Solo los bots vuelven solos. Una persona decide cuándo revivir.
+    if (snake.isBot) {
       snake.respawnIn = randRange(BOTS.respawnDelay[0], BOTS.respawnDelay[1]);
     }
   }
 
   _respawnBots(dt) {
     for (const s of this.snakes) {
-      if (s.alive || s.isPlayer) continue;
+      if (s.alive || !s.isBot) continue;
       s.respawnIn -= dt;
       if (s.respawnIn <= 0) this._spawnBot(s, false);
     }
@@ -249,19 +359,28 @@ export class World {
     bot.ai.retargetIn = 0;
   }
 
-  /** Busca un hueco despejado y lejos del jugador. Nadie debe aparecer encima de ti. */
+  /**
+   * Busca un hueco despejado y lejos de la gente. Nadie debe aparecer encima de ti.
+   *
+   * Mira a TODOS los humanos, no solo al jugador local: en el servidor hay
+   * muchos, y aparecer pegado a cualquiera de ellos es igual de injusto.
+   */
   _findSpawnSpot() {
-    const player = this.player;
     let fallback = null;
 
     for (let attempt = 0; attempt < 24; attempt++) {
       const p = randomPointInCircle(WORLD_RADIUS * 0.86);
       if (fallback === null) fallback = p;
 
-      if (player && player.alive) {
-        const d = Math.hypot(p.x - player.x, p.y - player.y);
-        if (d < BOTS.minSpawnDistanceFromPlayer) continue;
+      let tooClose = false;
+      for (const s of this.snakes) {
+        if (s.isBot || !s.alive) continue;
+        if (Math.hypot(p.x - s.x, p.y - s.y) < BOTS.minSpawnDistanceFromPlayer) {
+          tooClose = true;
+          break;
+        }
       }
+      if (tooClose) continue;
 
       let blocked = false;
       this.bodyGrid.query(p.x, p.y, 130, (idx) => {

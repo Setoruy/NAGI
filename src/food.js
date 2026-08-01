@@ -22,6 +22,32 @@ export class FoodField {
     this.items = [];
     this.free = [];
     this.grid = new SpatialGrid(90);
+
+    // El servidor lo enciende para poder mandar solo diferencias por la red.
+    // En modo solo queda apagado y no cuesta nada.
+    this.trackChanges = false;
+    this.dirty = new Set();
+  }
+
+  /**
+   * Devuelve qué cambió desde la última llamada y limpia el registro.
+   *
+   * Se guarda una lista de índices "tocados" y no dos listas de altas y bajas
+   * porque un mismo pellet puede nacer y morir dentro del mismo tick —alguien
+   * suelta masa acelerando y otro se la come en el acto—, y ahí el orden en que
+   * se apliquen decide si el cliente termina con basura. Mirando el estado
+   * actual de cada índice tocado, la respuesta es siempre la correcta.
+   */
+  flushChanges() {
+    const added = [];
+    const removed = [];
+    for (const idx of this.dirty) {
+      const it = this.items[idx];
+      if (it !== undefined && it.active) added.push(idx);
+      else removed.push(idx);
+    }
+    this.dirty.clear();
+    return { added, removed };
   }
 
   reset() {
@@ -70,6 +96,7 @@ export class FoodField {
       existing.active = true;
       existing.phase = Math.random() * TAU;
     }
+    if (this.trackChanges) this.dirty.add(idx);
     return idx;
   }
 
@@ -78,6 +105,7 @@ export class FoodField {
     if (it === undefined || !it.active) return;
     it.active = false;
     this.free.push(idx);
+    if (this.trackChanges) this.dirty.add(idx);
   }
 
   get activeCount() {

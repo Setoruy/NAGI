@@ -39,7 +39,7 @@
     </div>
 
     <div class="hud-right">
-      <span class="board-title">Arena</span>
+      <span class="board-title">Arena <span id="board-players" class="board-players"></span></span>
       <ol id="hud-board"></ol>
     </div>
 
@@ -76,7 +76,13 @@
         <div id="skin-grid" class="skin-grid" role="radiogroup" aria-label="Criatura"></div>
       </div>
 
-      <button id="play-btn" class="primary">Jugar</button>
+      <button id="play-online-btn" class="primary">
+        Jugar en línea
+        <span id="online-count" class="badge" hidden></span>
+      </button>
+      <button id="play-btn" class="ghost">Jugar solo (sin conexión)</button>
+
+      <p id="net-status" class="net-status" hidden></p>
 
       <p class="record">Tu récord: <strong id="menu-best">0</strong></p>
 
