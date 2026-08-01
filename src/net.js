@@ -27,11 +27,12 @@ import {
  *                 retraso del viaje de ida y vuelta y el juego se siente roto.
  */
 
-// Cuánto pasado se dibuja. Tiene que superar el hueco entre instantáneas
-// (33 ms a 30 Hz) con margen para un envío que llegue tarde; si no, la
-// interpolación se queda sin datos y aparece el tirón que quería evitar.
-const INTERP_DELAY_MS = 110;
-const MAX_BUFFER = 24;
+// Cuánto pasado se dibuja, en segundos. Tiene que superar el hueco entre
+// instantáneas (33 ms a 30 Hz) con margen para un envío que llegue tarde; si no,
+// la interpolación se queda sin datos y aparece el tirón que quería evitar.
+const INTERP_DELAY = 0.13;
+const MAX_BUFFER = 40;
+const DEFAULT_TICK_RATE = 30;
 
 export const NET_STATE = {
   IDLE: 'idle',
@@ -56,7 +57,9 @@ export class Net {
     this.maxPlayers = 0;
     this.lastError = '';
     this.onStateChange = () => {};
-    this._offset = null; // reloj del servidor - reloj local
+    this.tickRate = DEFAULT_TICK_RATE;
+    this._offset = null; // segundos que hay que restar al reloj local
+    this._lateFrames = 0; // veces que no hubo par para interpolar; diagnóstico
   }
 
   connect(url, { name, skin }) {
@@ -116,6 +119,7 @@ export class Net {
     this.roster.clear();
     this.myId = -1;
     this._offset = null;
+    this._lateFrames = 0;
     if (this.state !== NET_STATE.IDLE) this._setState(NET_STATE.IDLE);
   }
 
@@ -146,6 +150,7 @@ export class Net {
       this.myId = msg.id;
       this.players = msg.players;
       this.maxPlayers = msg.maxPlayers;
+      if (msg.tickRate > 0) this.tickRate = msg.tickRate;
       this._setState(NET_STATE.PLAYING);
     } else if (msg.t === 'roster') {
       this.roster.clear();
@@ -165,7 +170,27 @@ export class Net {
 
     if (type === MSG.SNAPSHOT) {
       const snap = decodeSnapshot(buf);
-      snap.at = performance.now();
+
+      // El sello de tiempo sale del NÚMERO DE TICK del servidor, no de cuándo
+      // llegó el paquete. La hora de llegada es irregular —la red agrupa
+      // mensajes y el navegador los entrega a rachas—, y usarla hacía que la
+      // interpolación saltara adelante y atrás: las serpientes parpadeaban.
+      // Los ticks del servidor están perfectamente espaciados.
+      snap.time = snap.tick / this.tickRate;
+      const localNow = performance.now() / 1000;
+      const offset = localNow - snap.time;
+
+      if (this._offset === null || snap.time + 5 < this._lastTime) {
+        this._offset = offset; // primer paquete, o el servidor se reinició
+      } else if (offset < this._offset) {
+        // Un paquete solo puede llegar tarde, nunca pronto: el retraso más
+        // pequeño visto es la mejor estimación del real.
+        this._offset = offset;
+      } else {
+        this._offset += (offset - this._offset) * 0.003; // deriva lenta del reloj
+      }
+      this._lastTime = snap.time;
+
       this.buffer.push(snap);
       while (this.buffer.length > MAX_BUFFER) this.buffer.shift();
     } else if (type === MSG.FOOD_INIT) {
@@ -183,14 +208,14 @@ export class Net {
    * inicial que la gente lee como "el juego va mal".
    */
   sample() {
-    if (this.buffer.length < 2) return null;
+    if (this.buffer.length < 2 || this._offset === null) return null;
 
-    const target = performance.now() - INTERP_DELAY_MS;
+    const target = performance.now() / 1000 - this._offset - INTERP_DELAY;
 
     let a = null;
     let b = null;
     for (let i = this.buffer.length - 1; i > 0; i--) {
-      if (this.buffer[i - 1].at <= target && this.buffer[i].at >= target) {
+      if (this.buffer[i - 1].time <= target && this.buffer[i].time >= target) {
         a = this.buffer[i - 1];
         b = this.buffer[i];
         break;
@@ -200,12 +225,13 @@ export class Net {
     // Si el objetivo se salió del buffer —una racha de retraso en la red— se usa
     // el par más reciente. Es preferible un salto puntual a congelarse.
     if (a === null) {
+      this._lateFrames++;
       a = this.buffer[this.buffer.length - 2];
       b = this.buffer[this.buffer.length - 1];
     }
 
-    const span = b.at - a.at;
-    const t = span > 0 ? Math.max(0, Math.min(1, (target - a.at) / span)) : 1;
+    const span = b.time - a.time;
+    const t = span > 0 ? Math.max(0, Math.min(1, (target - a.time) / span)) : 1;
 
     const byId = new Map();
     for (const s of a.snakes) byId.set(s.id, { from: s, to: null });

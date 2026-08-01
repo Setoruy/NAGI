@@ -233,7 +233,7 @@ El juego se verifica ejecutándolo, pero la lógica pura se prueba aparte, en
 
 Todo lo de abajo se midió, no se estimó.
 
-- **Pruebas de lógica:** 55 de 55 pasan.
+- **Pruebas de lógica:** 64 de 64 pasan.
 - **Rendimiento en el peor caso** (todas al tamaño máximo, todas con decoración de
   cabeza, todas en cámara): 0.48 ms de dibujo + 0.55 ms de simulación = 1.03 ms
   por cuadro, el 6% del presupuesto de 16.7 ms.
@@ -356,6 +356,22 @@ hecho porque a esta escala no hace falta, y complica el código sin ganar nada.
 - 20 clientes reales conectados a la vez; el 21 rechazado correctamente.
 - Ciclo completo de dos personas: entrar, nacer, verse, moverse, morir y volver.
 - Al desconectarse todos, los bots vuelven a llenar la arena.
+
+### Dos fallos que solo aparecieron jugando
+
+**No se veían las serpientes.** El servidor manda solo los pellets activos con su
+índice original, así que el array del cliente llegaba con huecos. El dibujo de la
+comida tropezaba con el primer `undefined` y lanzaba *antes* de llegar a las
+serpientes: se veía la cuadrícula y nada más, sin ningún aviso. En modo solo era
+imposible —allí el array siempre es denso—, y por eso uno funcionaba y el otro no.
+
+**Parpadeaban.** Cada instantánea se fechaba por *cuándo llegó*. La red agrupa
+mensajes y el navegador los entrega a rachas, así que dos que salieron separados
+llegaban juntos; el objetivo de interpolación saltaba adelante y atrás y las
+serpientes con él. Ahora la marca de tiempo sale del **número de tick del
+servidor**, que está perfectamente espaciado por construcción. Medido en vivo:
+40 instantáneas seguidas con cero saltos irregulares, y una sola vez sin par para
+interpolar (el primer cuadro).
 
 ### Pendiente conocido
 

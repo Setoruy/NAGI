@@ -3,7 +3,8 @@
 Juego `.io` de serpientes para navegador y celular. Creces comiendo, mueres si tu
 cabeza toca el cuerpo de otro, y matas cortándole el paso a alguien.
 
-Vanilla JS y Canvas 2D. Sin dependencias, sin paso de compilación, sin `node_modules`.
+Vanilla JS y Canvas 2D. El cliente no tiene ninguna dependencia ni paso de
+compilación; el servidor solo usa `ws`.
 
 ## Jugar
 
@@ -11,8 +12,10 @@ Vanilla JS y Canvas 2D. Sin dependencias, sin paso de compilación, sin `node_mo
 npm install && npm start
 ```
 
-Y abre <http://localhost:8080>. Ese mismo proceso sirve el juego y hospeda la
-arena en línea. Abrir `index.html` con doble clic **no** funciona — los módulos
+Al arrancar imprime la dirección para esta Mac y la de tu WiFi, para jugar desde
+el celular. **Esa IP la cambia el router cada pocos días**, así que hay que mirar
+lo que imprime y no fiarse de una apuntada antes. Ese mismo proceso sirve el
+juego y hospeda la arena en línea. Abrir `index.html` con doble clic **no** funciona — los módulos
 ES necesitan `http://`, no `file://`.
 
 Hay dos modos:
@@ -44,7 +47,7 @@ quien te persigue.
 
 ## Pruebas
 
-Abre <http://localhost:5180/tests.html>. Cubre la matemática de ángulos, el
+Abre <http://localhost:8080/tests.html>. Cubre la matemática de ángulos, el
 buffer circular del rastro, la rejilla espacial, las curvas de crecimiento y la
 conservación de masa del botín. Sin dependencias: es la misma página el
 ejecutor y el reporte.
@@ -117,8 +120,8 @@ el aforo elegido aguanta.
 
 ## Notas
 
-- El multijugador es de bots. `world.js` no asume que las serpientes se simulan
-  localmente, así que un servidor autoritativo entraría sin rehacer el juego.
+- El servidor ejecuta los MISMOS archivos de simulación que el modo solo
+  (`world.js` y compañía no tocan el DOM). No hay dos versiones que sincronizar.
 - `THEME.glow` en `config.js` cambia el aspecto: 0 es plano, 1 devuelve el look neón oscuro.
 - Agregar un animal es agregar un objeto a `SKINS` en `skins.js`. El dibujo lo
   interpreta solo, y la miniatura del menú sale de las mismas rutinas que el juego.

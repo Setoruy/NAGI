@@ -1,4 +1,5 @@
 import http from 'node:http';
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -234,9 +235,28 @@ function shutdown() {
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
+/**
+ * La IP de la Mac en la WiFi cambia sola cada pocos días (la asigna el router),
+ * así que anotarla en un README garantiza que algún día no funcione. Se imprime
+ * al arrancar y siempre está al día.
+ */
+function lanUrls() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const net of list || []) {
+      if (net.family === 'IPv4' && !net.internal) out.push(`http://${net.address}:${PORT}`);
+    }
+  }
+  return out;
+}
+
 server.listen(PORT, () => {
   console.log(
-    `Nagi escuchando en http://localhost:${PORT}  ` +
-      `aforo=${MAX_PLAYERS} serpientes=${TARGET_SNAKES} tick=${TICK_RATE}Hz`
+    `\nNagi listo — aforo=${MAX_PLAYERS} serpientes=${TARGET_SNAKES} tick=${TICK_RATE}Hz\n`
   );
+  console.log(`  En esta Mac:  http://localhost:${PORT}`);
+  for (const url of lanUrls()) {
+    console.log(`  Desde el móvil (misma WiFi):  ${url}`);
+  }
+  console.log('');
 });

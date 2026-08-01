@@ -32,6 +32,7 @@ import {
   encodeFoodDelta, decodeFoodDelta,
   encodeInput, decodeInput,
 } from './src/protocol.js';
+import { Net } from './src/net.js';
 import { RemoteWorld } from './src/remote-world.js';
 import { Renderer } from './src/render.js';
 import { Camera } from './src/camera.js';
@@ -468,6 +469,84 @@ check('un salto enorme rehace el cuerpo en vez de estirarlo', (() => {
     if (Math.hypot(s.segments[i].x - s.x, s.segments[i].y - s.y) > s.bodyLength + 50) return false;
   }
   return true;
+})());
+
+// ---------------------------------------------------------------- red
+group('red · interpolación');
+
+// Este grupo existe por un síntoma: las serpientes parpadeaban. La causa era
+// fechar cada instantánea por CUÁNDO LLEGÓ. La red agrupa mensajes y el
+// navegador los entrega a rachas, así que dos que salieron separados llegaban
+// juntos, el objetivo de interpolación saltaba adelante y atrás, y con él las
+// serpientes. El número de tick del servidor sí está perfectamente espaciado.
+check('la marca de tiempo sale del tick, no de la llegada', (() => {
+  const net = new Net();
+  net.tickRate = 30;
+  net._onBinary(encodeSnapshot(60, [{ id: 1, x: 0, y: 0, angle: 0, mass: 10, alive: true }]));
+  net._onBinary(encodeSnapshot(90, [{ id: 1, x: 0, y: 0, angle: 0, mass: 10, alive: true }]));
+  // 60 y 90 ticks a 30 Hz son los segundos 2 y 3, pase lo que pase con la red.
+  return net.buffer[0].time === 2 && net.buffer[1].time === 3;
+})());
+
+check('interpola justo a la mitad entre dos instantáneas', (() => {
+  const net = new Net();
+  net.tickRate = 30;
+  net.buffer.push(
+    { time: 10, snakes: [{ id: 1, x: 0, y: 0, angle: 0, mass: 100, alive: true, boosting: false }] },
+    { time: 11, snakes: [{ id: 1, x: 200, y: -100, angle: 0, mass: 200, alive: true, boosting: false }] }
+  );
+  // Se coloca el reloj para que el objetivo caiga exactamente en el medio.
+  net._offset = performance.now() / 1000 - 10.5 - 0.13;
+  const out = net.sample();
+  if (!out || out.length !== 1) return false;
+  return Math.abs(out[0].x - 100) < 1 && Math.abs(out[0].y + 50) < 1 && Math.abs(out[0].mass - 150) < 1;
+})());
+
+check('el objetivo avanza igual aunque los paquetes lleguen a rachas', (() => {
+  const net = new Net();
+  net.tickRate = 30;
+  for (let tick = 30; tick <= 90; tick += 3) {
+    net.buffer.push({ time: tick / 30, snakes: [{ id: 1, x: tick, y: 0, angle: 0, mass: 10, alive: true, boosting: false }] });
+  }
+  const base = performance.now() / 1000;
+  // Se muestrea en instantes crecientes; la x devuelta no puede retroceder nunca.
+  let anterior = -Infinity;
+  for (let paso = 0; paso <= 20; paso++) {
+    net._offset = base - (1.2 + paso * 0.03) - 0.13;
+    const out = net.sample();
+    if (!out) return false;
+    if (out[0].x < anterior - 0.001) return false;
+    anterior = out[0].x;
+  }
+  return true;
+})());
+
+check('una serpiente ausente de la segunda instantánea no desaparece', (() => {
+  const net = new Net();
+  net.tickRate = 30;
+  net.buffer.push(
+    { time: 5, snakes: [{ id: 1, x: 0, y: 0, angle: 0, mass: 10, alive: true, boosting: false },
+                        { id: 2, x: 50, y: 0, angle: 0, mass: 10, alive: true, boosting: false }] },
+    { time: 6, snakes: [{ id: 1, x: 10, y: 0, angle: 0, mass: 10, alive: true, boosting: false }] }
+  );
+  net._offset = performance.now() / 1000 - 5.5 - 0.13;
+  const out = net.sample();
+  return out && out.length === 2 && out.some((s) => s.id === 2);
+})());
+
+check('el ángulo interpola por el camino corto al cruzar PI', (() => {
+  const net = new Net();
+  net.tickRate = 30;
+  net.buffer.push(
+    { time: 5, snakes: [{ id: 1, x: 0, y: 0, angle: 3.1, mass: 10, alive: true, boosting: false }] },
+    { time: 6, snakes: [{ id: 1, x: 0, y: 0, angle: -3.1, mass: 10, alive: true, boosting: false }] }
+  );
+  net._offset = performance.now() / 1000 - 5.5 - 0.13;
+  const out = net.sample();
+  // A mitad de camino debe estar cerca de PI, no cerca de 0 (que sería dar la
+  // vuelta larga y hacer girar la cabeza 350 grados en un cuadro).
+  const a = Math.abs(normalizeAngle(out[0].angle));
+  return a > 3.0;
 })());
 
 // ---------------------------------------------------------------- audio
