@@ -146,6 +146,40 @@ main.js arranca
   → muerte → pantalla de resultado → menú o revancha
 ```
 
+## Criaturas
+
+Trece aspectos elegibles: seis serpientes de colores y siete animales (vaca, pez,
+león, perro, gato, gusano, capibara). Los bots toman uno al azar, que es lo que
+llena la arena de personajes en vez de tubos de colores.
+
+Cada aspecto es **data**, no código. Describe cómo se pinta el cuerpo —degradado
+o bandas repetidas— y qué lleva la cabeza: orejas (redondas, puntiagudas o
+caídas), melena, cuernos, hocico, bigotes, aletas. El renderizador interpreta esa
+descripción. Agregar un animal es agregar un objeto a `SKINS`.
+
+Lo que da identidad no es el color sino la **silueta**: un león y un gato se
+distinguen de lejos por el contorno mucho antes que por el tono. Por eso la
+decoración de la cabeza se dibuja en dos pasadas, antes y después del círculo de
+la cabeza, para que orejas y melena asomen por detrás.
+
+La miniatura del menú pasa por las mismas rutinas de dibujo que el juego.
+Dibujarlas aparte sería garantizar que algún día la vista previa y la realidad
+dejen de coincidir.
+
+## Música
+
+Sintetizada en vivo con osciladores, sin ningún archivo de audio. Un MP3 decente
+son cientos de kilobytes —más que todo el juego junto— y este proyecto se sostiene
+sobre cargar rápido.
+
+Una progresión lenta en La menor, con pad, bajo y un arpegio que elige notas al
+azar dentro del acorde, así que nunca se repite igual. Deliberadamente sin
+carácter: la música de un juego que dura horas tiene que poder ignorarse.
+
+Se construye recién con el primer gesto del jugador, porque los navegadores no
+dejan sonar nada antes. Se calla sola en segundo plano, y el botón de silencio
+queda guardado.
+
 ## Errores y casos límite
 
 - **Pestaña oculta o sin foco** → el juego se pausa. Sin esto, `dt` gigante mata al jugador.
@@ -173,14 +207,16 @@ El juego se verifica ejecutándolo, pero la lógica pura se prueba aparte, en
 
 Todo lo de abajo se midió, no se estimó.
 
-- **Pruebas de lógica:** 37 de 37 pasan.
-- **Rendimiento en el peor caso** (todas las serpientes al tamaño máximo, en cámara):
-  0.63 ms de dibujo + 0.63 ms de simulación = 1.25 ms por cuadro, el 8% del
-  presupuesto de 16.7 ms.
+- **Pruebas de lógica:** 43 de 43 pasan.
+- **Rendimiento en el peor caso** (todas al tamaño máximo, todas con decoración de
+  cabeza, todas en cámara): 0.48 ms de dibujo + 0.55 ms de simulación = 1.03 ms
+  por cuadro, el 6% del presupuesto de 16.7 ms.
 - **Simulación de 90 segundos:** sin NaN, sin fugas (el pool de comida se estabiliza).
-- **Salud de la arena:** vida media de un bot 37 s; cero muertes contra el borde;
-  la tabla muestra jerarquía real (723 / 492 / 295 / 237 / 164) en vez de todos
-  apiñados en el mismo tamaño.
+- **Salud de la arena**, promediada sobre 5 corridas de 90 s porque una sola
+  muestra varía demasiado para concluir nada: vida media de un bot 31.8 s
+  (27–35), masa pico 774 (632–994), y cero muertes contra el borde en las cinco.
+- **Prioridad por el botín:** en 40 ensayos con botín a un lado y *más* granos al
+  otro a la misma distancia, el bot eligió el botín 40 veces.
 
 ## Cómo se llegó a esos bots
 

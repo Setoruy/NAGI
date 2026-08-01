@@ -1,6 +1,7 @@
-import { SNAKE, BODY_COLOR_STEPS } from './config.js';
+import { SNAKE } from './config.js';
 import { Trail } from './trail.js';
-import { saturate, turnToward, mixHex } from './utils.js';
+import { saturate, turnToward } from './utils.js';
+import { buildBodyColors, colorForSegment, headColorOf, getSkin } from './skins.js';
 
 /**
  * Una serpiente. No sabe nada de dibujo ni de colisiones: solo avanza, gira,
@@ -8,28 +9,28 @@ import { saturate, turnToward, mixHex } from './utils.js';
  * y `boosting`, y nada más.
  */
 export class Snake {
-  constructor({ id, name, isPlayer, palette }) {
+  constructor({ id, name, isPlayer, skin }) {
     this.id = id;
     this.name = name;
     this.isPlayer = !!isPlayer;
-    this.palette = palette;
 
     this.trail = new Trail(SNAKE.trailCap);
     this.segments = [];
     this.segmentCount = 0;
 
-    // Tonos precalculados de la cola a la cabeza. Se cachean una vez por
-    // serpiente porque cada tono distinto es un sprite distinto que guardar.
-    this.bodyColors = [];
-    for (let i = 0; i < BODY_COLOR_STEPS; i++) {
-      const t = BODY_COLOR_STEPS === 1 ? 1 : i / (BODY_COLOR_STEPS - 1);
-      this.bodyColors.push(mixHex(palette[0], palette[1], t));
-    }
-    this.headColor = this.bodyColors[this.bodyColors.length - 1];
+    this.setSkin(skin);
 
     this.alive = false;
     this.kills = 0;
     this.mass = 0;
+  }
+
+  setSkin(skin) {
+    this.skin = typeof skin === 'string' ? getSkin(skin) : skin || getSkin();
+    // Los tonos se precalculan una vez: cada tono distinto es un sprite que hay
+    // que guardar, así que no conviene recalcularlos por cuadro ni dejarlos sueltos.
+    this.bodyColors = buildBodyColors(this.skin);
+    this.headColor = headColorOf(this.skin, this.bodyColors);
   }
 
   spawn(x, y, angle, mass) {
@@ -140,15 +141,8 @@ export class Snake {
     this.mass += mass;
   }
 
-  /** Color del segmento `i` de `total`, del extremo de la cola hacia la cabeza. */
+  /** Color del segmento `i` de `total`. i = 0 es la cabeza. */
   colorForSegment(i, total) {
-    if (total <= 1) return this.headColor;
-    // i = 0 es la cabeza, así que se invierte para que el degradado corra de cola a cabeza.
-    const t = 1 - i / (total - 1);
-    const idx = Math.min(
-      this.bodyColors.length - 1,
-      Math.max(0, Math.round(t * (this.bodyColors.length - 1)))
-    );
-    return this.bodyColors[idx];
+    return colorForSegment(this.skin, this.bodyColors, i, total);
   }
 }

@@ -14,6 +14,13 @@ import { randRange, angleDelta, normalizeAngle, TAU } from './utils.js';
  * igual. Midiendo distancia, prefiere el hueco ancho antes de quedar encerrado.
  */
 
+/** Cuánto tira cada tipo de comida por encima de su valor nominal. */
+const KIND_APPETITE = {
+  loot: 1.9, // donde murió alguien: es la oportunidad de crecer de golpe
+  spark: 1.3, // rastro de alguien acelerando
+  grain: 1,
+};
+
 export function makePersonality() {
   return {
     // Qué tanto busca pelea en vez de solo comer. Tope moderado a propósito:
@@ -103,15 +110,20 @@ function findFoodCluster(bot, world) {
     const it = world.food.items[i];
     if (it === undefined || !it.active) return;
 
+    // Una bolita de botín pesa mucho más que su valor nominal: además de valer
+    // más, viene en montón, así que llegar ahí rinde más por segundo que picotear
+    // granos sueltos. Los bots van al botín igual que iría un jugador.
+    const weight = it.value * (KIND_APPETITE[it.kind] || 1);
+
     const key = Math.floor(it.x / cell) * 10007 + Math.floor(it.y / cell);
     let b = buckets.get(key);
     if (b === undefined) {
       b = { x: 0, y: 0, value: 0 };
       buckets.set(key, b);
     }
-    b.x += it.x * it.value;
-    b.y += it.y * it.value;
-    b.value += it.value;
+    b.x += it.x * weight;
+    b.y += it.y * weight;
+    b.value += weight;
   });
 
   let best = null;

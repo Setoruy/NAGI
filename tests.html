@@ -23,6 +23,7 @@ import { Trail } from './src/trail.js';
 import { SpatialGrid } from './src/grid.js';
 import { FoodField } from './src/food.js';
 import { Snake } from './src/snake.js';
+import { SKINS, getSkin, buildBodyColors, colorForSegment } from './src/skins.js';
 import { FOOD, SNAKE } from './src/config.js';
 
 const out = document.getElementById('out');
@@ -178,7 +179,7 @@ check('se puede reutilizar tras clear', reused.length === 1 && reused[0] === 300
 // ---------------------------------------------------------------- snake
 group('snake · curvas de la serpiente');
 
-const s = new Snake({ id: 9, name: 'test', isPlayer: false, palette: ['#7b2ff7', '#2ee6d6'] });
+const s = new Snake({ id: 9, name: 'test', isPlayer: false, skin: getSkin('nagi') });
 s.spawn(0, 0, 0, SNAKE.startMass);
 
 check('nace con cuerpo, no como un punto', s.segmentCount > 5, 'segmentos=' + s.segmentCount);
@@ -197,6 +198,66 @@ check('el degradado va de la cola a la cabeza', (() => {
   const total = 20;
   return s.colorForSegment(0, total) === s.bodyColors[s.bodyColors.length - 1] &&
          s.colorForSegment(total - 1, total) === s.bodyColors[0];
+})());
+
+// ---------------------------------------------------------------- skins
+group('skins · aspecto');
+
+check('todos los skins tienen id, nombre y cuerpo', (() => {
+  const ids = new Set();
+  for (const sk of SKINS) {
+    if (!sk.id || !sk.name || !sk.body || !Array.isArray(sk.body.colors)) return false;
+    if (sk.body.colors.length === 0) return false;
+    if (ids.has(sk.id)) return false; // ids repetidos romperían el guardado
+    ids.add(sk.id);
+  }
+  return ids.size === SKINS.length;
+})());
+
+check('todos los colores son hex de 6 dígitos', (() => {
+  const hex = /^#[0-9a-f]{6}$/i;
+  for (const sk of SKINS) {
+    for (const c of sk.body.colors) if (!hex.test(c)) return false;
+    const h = sk.head || {};
+    for (const key of ['earColor', 'earInner', 'horns', 'mane', 'snout', 'fins', 'tailFin']) {
+      if (h[key] && !hex.test(h[key])) return false;
+    }
+  }
+  return true;
+})());
+
+check('un skin desconocido cae en el primero, no revienta',
+  getSkin('no-existe').id === SKINS[0].id);
+
+check('las bandas se repiten cada `run` cuentas', (() => {
+  const gato = getSkin('gato');
+  const colors = buildBodyColors(gato);
+  const run = gato.body.run;
+  // Dos cuentas dentro del mismo bloque comparten color; la siguiente cambia.
+  const a = colorForSegment(gato, colors, 0, 40);
+  const b = colorForSegment(gato, colors, run - 1, 40);
+  const c = colorForSegment(gato, colors, run, 40);
+  return a === b && a !== c;
+})());
+
+check('el degradado recorre de la cola a la cabeza sin salirse', (() => {
+  const sk = getSkin('nagi');
+  const colors = buildBodyColors(sk);
+  const total = 30;
+  for (let i = 0; i < total; i++) {
+    if (!colors.includes(colorForSegment(sk, colors, i, total))) return false;
+  }
+  return (
+    colorForSegment(sk, colors, 0, total) === colors[colors.length - 1] &&
+    colorForSegment(sk, colors, total - 1, total) === colors[0]
+  );
+})());
+
+check('cambiar de skin recalcula colores y cabeza', (() => {
+  const sn = new Snake({ id: 77, name: 'x', isPlayer: false, skin: getSkin('nagi') });
+  const before = sn.headColor;
+  sn.setSkin('vaca');
+  return sn.skin.id === 'vaca' && sn.headColor !== before && sn.bodyColors.length > 1;
 })());
 
 // ---------------------------------------------------------------- food

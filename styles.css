@@ -252,6 +252,93 @@ html, body {
 #name-input:focus { border-color: var(--accent); background: #fff; }
 #name-input::placeholder { color: #9aa8c2; }
 
+/* ============ Selector de criatura ============ */
+
+.picker { margin: 4px 0 12px; }
+
+.picker-title {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.skin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  /* Con tope y scroll: la lista va a crecer, y el botón de Jugar no puede
+     terminar fuera de la pantalla por agregar animales. */
+  max-height: 196px;
+  overflow-y: auto;
+  padding: 3px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.skin-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 3px 4px;
+  background: #f4f7fb;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.08s, border-color 0.12s, background 0.12s;
+}
+
+.skin-option:hover { background: #eaf0f8; }
+.skin-option:active { transform: scale(0.96); }
+
+.skin-option.is-selected {
+  border-color: var(--accent);
+  background: #e6f6f4;
+}
+
+.skin-option canvas {
+  width: 100%;
+  height: 44px;
+  display: block;
+}
+
+.skin-name {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.skin-option.is-selected .skin-name { color: var(--accent-deep); }
+
+/* ============ Sonido ============ */
+
+#sound-btn {
+  position: absolute;
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  bottom: calc(12px + var(--safe-bottom));
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--edge);
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.08s, color 0.12s;
+}
+
+#sound-btn:hover { color: var(--ink); }
+#sound-btn:active { transform: scale(0.92); }
+#sound-btn svg { width: 21px; height: 21px; fill: currentColor; grid-area: 1 / 1; }
+
+#sound-btn .icon-off { display: none; }
+#sound-btn.is-muted .icon-on { display: none; }
+#sound-btn.is-muted .icon-off { display: block; }
+
 button.primary, button.ghost {
   width: 100%;
   padding: 14px;

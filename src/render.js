@@ -1,6 +1,9 @@
 import { THEME, WORLD_RADIUS } from './config.js';
 import { getSegmentSprite, getPelletSprite, SPRITE_SCALE, PELLET_SPRITE_SCALE } from './sprites.js';
 import { TAU } from './utils.js';
+import { buildBodyColors, colorForSegment, headColorOf } from './skins.js';
+
+const EMPTY_DECOR = {};
 
 /**
  * Dibujo en Canvas 2D.
@@ -157,30 +160,223 @@ export class Renderer {
       const minY = view.minY - half;
       const maxY = view.maxY + half;
       const n = s.segmentCount;
+      const decor = s.skin.head || EMPTY_DECOR;
+      const headVisible =
+        s.x >= minX && s.x <= maxX && s.y >= minY && s.y <= maxY;
+
+      if (decor.tailFin && n > 2) this._drawTailFin(ctx, s, decor);
 
       // De la cola hacia la cabeza, para que la cabeza quede encima del cuerpo.
-      for (let i = n - 1; i >= 0; i--) {
+      // Se para en 1: la cuenta 0 es la cabeza y va después de su decoración.
+      for (let i = n - 1; i >= 1; i--) {
         const seg = s.segments[i];
         if (seg.x < minX || seg.x > maxX || seg.y < minY || seg.y > maxY) continue;
         const sprite = getSegmentSprite(s.colorForSegment(i, n));
         ctx.drawImage(sprite.canvas, seg.x - half, seg.y - half, size, size);
       }
 
-      if (s.x < minX || s.x > maxX || s.y < minY || s.y > maxY) continue;
+      if (!headVisible) continue;
 
       if (s.boosting) {
         // Acelerar se ve: la cabeza se enciende. Sin señal visual, el jugador no
         // conecta que está gastando masa.
         const bh = half * 1.5;
         ctx.save();
-        ctx.globalAlpha = 0.5;
+        ctx.globalAlpha = 0.45;
         const sprite = getSegmentSprite(s.headColor);
         ctx.drawImage(sprite.canvas, s.x - bh, s.y - bh, bh * 2, bh * 2);
         ctx.restore();
       }
 
-      this._drawEyes(ctx, s);
+      // Lo que va DETRÁS de la cabeza: melena, orejas, cuernos, aletas.
+      this._drawHeadBehind(ctx, s, decor);
+
+      const headSprite = getSegmentSprite(s.colorForSegment(0, n));
+      ctx.drawImage(headSprite.canvas, s.x - half, s.y - half, size, size);
+
+      // Y lo que va delante: hocico, ojos, bigotes.
+      this._drawHeadFront(ctx, s, decor);
     }
+  }
+
+  /**
+   * Decoración que se dibuja antes que la cabeza, para que asome por detrás.
+   * Es lo que da silueta: un león y un gato se distinguen de lejos por el
+   * contorno, mucho antes que por el color.
+   */
+  _drawHeadBehind(ctx, s, decor) {
+    const r = s.radius;
+    const fx = Math.cos(s.angle);
+    const fy = Math.sin(s.angle);
+    const sx = -fy;
+    const sy = fx;
+
+    if (decor.mane) {
+      ctx.fillStyle = decor.mane;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r * 1.62, 0, TAU);
+      ctx.fill();
+      // Mechones: sin ellos la melena es un disco y parece un error.
+      ctx.beginPath();
+      for (let i = 0; i < 9; i++) {
+        const a = s.angle + (i / 9) * TAU;
+        ctx.moveTo(s.x, s.y);
+        ctx.arc(s.x + Math.cos(a) * r * 1.62, s.y + Math.sin(a) * r * 1.62, r * 0.42, 0, TAU);
+      }
+      ctx.fill();
+    }
+
+    if (decor.horns) {
+      ctx.fillStyle = decor.horns;
+      for (let side = -1; side <= 1; side += 2) {
+        const bx = s.x + fx * r * 0.15 + sx * r * 1.0 * side;
+        const by = s.y + fy * r * 0.15 + sy * r * 1.0 * side;
+        ctx.beginPath();
+        ctx.ellipse(bx, by, r * 0.5, r * 0.26, Math.atan2(sy * side, sx * side), 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    if (decor.ears) this._drawEars(ctx, s, decor, fx, fy, sx, sy);
+
+    if (decor.fins) {
+      ctx.fillStyle = decor.fins;
+      for (let side = -1; side <= 1; side += 2) {
+        const bx = s.x - fx * r * 1.1 + sx * r * 0.7 * side;
+        const by = s.y - fy * r * 1.1 + sy * r * 0.7 * side;
+        ctx.beginPath();
+        ctx.ellipse(
+          bx,
+          by,
+          r * 0.95,
+          r * 0.4,
+          Math.atan2(fy, fx) + 0.7 * side,
+          0,
+          TAU
+        );
+        ctx.fill();
+      }
+    }
+  }
+
+  _drawEars(ctx, s, decor, fx, fy, sx, sy) {
+    const r = s.radius;
+    const shape = decor.ears;
+
+    for (let side = -1; side <= 1; side += 2) {
+      if (shape === 'pointy') {
+        // Triángulos: gato.
+        const bx = s.x - fx * r * 0.1 + sx * r * 0.72 * side;
+        const by = s.y - fy * r * 0.1 + sy * r * 0.72 * side;
+        const tipX = bx + sx * r * 0.55 * side - fx * r * 0.55;
+        const tipY = by + sy * r * 0.55 * side - fy * r * 0.55;
+
+        ctx.fillStyle = decor.earColor;
+        ctx.beginPath();
+        ctx.moveTo(bx - sx * r * 0.42 * side, by - sy * r * 0.42 * side);
+        ctx.lineTo(bx + sx * r * 0.42 * side, by + sy * r * 0.42 * side);
+        ctx.lineTo(tipX, tipY);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = decor.earInner;
+        ctx.beginPath();
+        ctx.moveTo(bx - sx * r * 0.2 * side, by - sy * r * 0.2 * side);
+        ctx.lineTo(bx + sx * r * 0.2 * side, by + sy * r * 0.2 * side);
+        ctx.lineTo(tipX * 0.86 + bx * 0.14, tipY * 0.86 + by * 0.14);
+        ctx.closePath();
+        ctx.fill();
+        continue;
+      }
+
+      // Redondas (vaca, león, capibara) o caídas (perro).
+      const droop = shape === 'floppy' ? 0.85 : 0;
+      const cx = s.x - fx * (r * (0.1 + droop * 0.5)) + sx * r * 0.92 * side;
+      const cy = s.y - fy * (r * (0.1 + droop * 0.5)) + sy * r * 0.92 * side;
+      const rx = shape === 'floppy' ? r * 0.42 : r * 0.5;
+      const ry = shape === 'floppy' ? r * 0.72 : r * 0.44;
+      const rot = Math.atan2(sy * side, sx * side);
+
+      ctx.fillStyle = decor.earColor;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, rot, 0, TAU);
+      ctx.fill();
+
+      if (decor.earInner) {
+        ctx.fillStyle = decor.earInner;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx * 0.5, ry * 0.5, rot, 0, TAU);
+        ctx.fill();
+      }
+    }
+  }
+
+  /** Hocico, ojos y bigotes: lo que va encima de la cabeza. */
+  _drawHeadFront(ctx, s, decor) {
+    const r = s.radius;
+    const fx = Math.cos(s.angle);
+    const fy = Math.sin(s.angle);
+    const sx = -fy;
+    const sy = fx;
+
+    if (decor.snout) {
+      ctx.fillStyle = decor.snout;
+      ctx.beginPath();
+      ctx.ellipse(
+        s.x + fx * r * 0.72,
+        s.y + fy * r * 0.72,
+        r * 0.46,
+        r * 0.36,
+        Math.atan2(fy, fx),
+        0,
+        TAU
+      );
+      ctx.fill();
+    }
+
+    this._drawEyes(ctx, s);
+
+    if (decor.whiskers) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = r * 0.09;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let side = -1; side <= 1; side += 2) {
+        for (let k = -1; k <= 1; k++) {
+          const bx = s.x + fx * r * 0.6 + sx * r * 0.28 * side;
+          const by = s.y + fy * r * 0.6 + sy * r * 0.28 * side;
+          const spread = 0.42 + k * 0.3;
+          ctx.moveTo(bx, by);
+          ctx.lineTo(
+            bx + sx * r * 1.25 * side + fx * r * spread,
+            by + sy * r * 1.25 * side + fy * r * spread
+          );
+        }
+      }
+      ctx.stroke();
+    }
+  }
+
+  /** Aleta de cola, al final del cuerpo. Solo el pez. */
+  _drawTailFin(ctx, s, decor) {
+    const n = s.segmentCount;
+    const tail = s.segments[n - 1];
+    const prev = s.segments[n - 2];
+    const a = Math.atan2(tail.y - prev.y, tail.x - prev.x);
+    const r = s.radius;
+
+    ctx.fillStyle = decor.tailFin;
+    ctx.beginPath();
+    ctx.ellipse(
+      tail.x + Math.cos(a) * r * 0.8,
+      tail.y + Math.sin(a) * r * 0.8,
+      r * 1.15,
+      r * 0.85,
+      a,
+      0,
+      TAU
+    );
+    ctx.fill();
   }
 
   _drawEyes(ctx, s) {
@@ -272,4 +468,70 @@ export class Renderer {
 
     ctx.restore();
   }
+}
+
+/**
+ * Miniatura de un skin para el selector del menú.
+ *
+ * Fabrica una serpiente falsa y la pasa por las MISMAS rutinas de dibujo que usa
+ * el juego. Dibujar los animales por segunda vez, aparte, sería garantizar que
+ * algún día la vista previa y la realidad dejen de coincidir.
+ */
+const previewRenderer = new Renderer();
+
+export function drawSkinPreview(canvas, skin) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = canvas.clientWidth || 104;
+  const h = canvas.clientHeight || 68;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const colors = buildBodyColors(skin);
+  const r = h * 0.15;
+  const count = 16;
+  const segments = [];
+
+  // Una S suave de izquierda a derecha, con la cabeza en el extremo derecho.
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    segments.push({
+      x: w * 0.86 - t * w * 0.66,
+      y: h * 0.52 + Math.sin(t * 3.1) * h * 0.16,
+    });
+  }
+
+  const head = segments[0];
+  const next = segments[1];
+  const fake = {
+    x: head.x,
+    y: head.y,
+    angle: Math.atan2(head.y - next.y, head.x - next.x),
+    radius: r,
+    skin,
+    segments,
+    segmentCount: count,
+    headColor: headColorOf(skin, colors),
+    colorForSegment: (i, total) => colorForSegment(skin, colors, i, total),
+  };
+
+  const decor = skin.head || {};
+  const half = r * SPRITE_SCALE;
+  const size = half * 2;
+
+  if (decor.tailFin) previewRenderer._drawTailFin(ctx, fake, decor);
+
+  for (let i = count - 1; i >= 1; i--) {
+    const seg = segments[i];
+    const sprite = getSegmentSprite(fake.colorForSegment(i, count));
+    ctx.drawImage(sprite.canvas, seg.x - half, seg.y - half, size, size);
+  }
+
+  previewRenderer._drawHeadBehind(ctx, fake, decor);
+  const headSprite = getSegmentSprite(fake.colorForSegment(0, count));
+  ctx.drawImage(headSprite.canvas, fake.x - half, fake.y - half, size, size);
+  previewRenderer._drawHeadFront(ctx, fake, decor);
 }

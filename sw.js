@@ -2,7 +2,7 @@
 // visita y funcione sin conexión. Estrategia "primero la red, con respaldo en
 // caché" para que un despliegue nuevo se vea sin tener que limpiar nada.
 
-const CACHE = 'nagi-v1';
+const CACHE = 'nagi-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -25,6 +25,8 @@ const ASSETS = [
   './src/hud.js',
   './src/storage.js',
   './src/names.js',
+  './src/skins.js',
+  './src/audio.js',
 ];
 
 self.addEventListener('install', (e) => {

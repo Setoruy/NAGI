@@ -1,9 +1,19 @@
 import { World } from './world.js';
-import { Renderer } from './render.js';
+import { Renderer, drawSkinPreview } from './render.js';
 import { Camera } from './camera.js';
 import { Input } from './input.js';
 import { Hud } from './hud.js';
-import { getSave, setName, submitScore } from './storage.js';
+import { Music } from './audio.js';
+import { SKINS, getSkin, DEFAULT_SKIN_ID } from './skins.js';
+import {
+  getSave,
+  setName,
+  submitScore,
+  getSkinId,
+  setSkinId,
+  isMuted,
+  setMuted,
+} from './storage.js';
 import { formatScore } from './utils.js';
 
 const MENU = 'menu';
@@ -18,6 +28,7 @@ const renderer = new Renderer();
 const camera = new Camera();
 const hud = new Hud(ui);
 const input = new Input(canvas);
+const music = new Music();
 
 const el = {
   menu: document.getElementById('screen-menu'),
@@ -30,6 +41,8 @@ const el = {
   again: document.getElementById('again-btn'),
   menuBtn: document.getElementById('menu-btn'),
   boost: document.getElementById('boost-btn'),
+  sound: document.getElementById('sound-btn'),
+  skinGrid: document.getElementById('skin-grid'),
   menuBest: document.getElementById('menu-best'),
   overScore: document.getElementById('over-score'),
   overKills: document.getElementById('over-kills'),
@@ -45,6 +58,7 @@ let lastPlayerKills = 0;
 let fps = 60;
 let lastTouchClass = null;
 let lastAliveRank = 0;
+let selectedSkinId = DEFAULT_SKIN_ID;
 
 function boot() {
   try {
@@ -62,7 +76,14 @@ function boot() {
   el.menuBest.textContent = formatScore(save.best || 0);
   hud.setBest(save.best || 0);
 
-  world.reset(save.name || 'tú');
+  selectedSkinId = getSkin(getSkinId() || DEFAULT_SKIN_ID).id;
+  buildSkinGrid();
+
+  music.enabled = !isMuted();
+  el.sound.classList.toggle('is-muted', !music.enabled);
+  el.sound.setAttribute('aria-pressed', String(!music.enabled));
+
+  world.reset(save.name || 'tú', selectedSkinId);
   camera.snapTo(world.leaderboard[0] || { x: 0, y: 0 });
 
   wireUi();
@@ -77,13 +98,67 @@ function boot() {
     camera,
     hud,
     input,
+    music,
     state: () => state,
     stats: () => ({ fps, segments: world.segCount }),
   };
 }
 
+/** Arma la grilla del selector. Las miniaturas se dibujan una sola vez. */
+function buildSkinGrid() {
+  el.skinGrid.innerHTML = '';
+
+  for (const skin of SKINS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'skin-option';
+    btn.dataset.skin = skin.id;
+    btn.setAttribute('role', 'radio');
+
+    const preview = document.createElement('canvas');
+    const label = document.createElement('span');
+    label.className = 'skin-name';
+    label.textContent = skin.name;
+
+    btn.append(preview, label);
+    btn.addEventListener('click', () => selectSkin(skin.id));
+    el.skinGrid.appendChild(btn);
+
+    // Después de insertarlo: el canvas necesita estar en el documento para
+    // conocer su tamaño, y de ahí sale la resolución de la miniatura.
+    drawSkinPreview(preview, skin);
+  }
+
+  markSelectedSkin();
+}
+
+function selectSkin(id) {
+  selectedSkinId = id;
+  setSkinId(id);
+  markSelectedSkin();
+  // Se aplica en el acto, para que se vea en la arena de fondo del menú.
+  world.player.setSkin(id);
+}
+
+function markSelectedSkin() {
+  for (const btn of el.skinGrid.children) {
+    const on = btn.dataset.skin === selectedSkinId;
+    btn.classList.toggle('is-selected', on);
+    btn.setAttribute('aria-checked', String(on));
+  }
+}
+
+function toggleSound() {
+  const on = !music.enabled;
+  music.setEnabled(on);
+  setMuted(!on);
+  el.sound.classList.toggle('is-muted', !on);
+  el.sound.setAttribute('aria-pressed', String(!on));
+}
+
 function wireUi() {
   el.play.addEventListener('click', startGame);
+  el.sound.addEventListener('click', toggleSound);
   el.name.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') startGame();
   });
@@ -104,7 +179,13 @@ function wireUi() {
   window.addEventListener('resize', () => renderer.resize());
   window.addEventListener('orientationchange', () => setTimeout(() => renderer.resize(), 120));
 
-  document.addEventListener('visibilitychange', () => setPaused(document.hidden));
+  document.addEventListener('visibilitychange', () => {
+    setPaused(document.hidden);
+    // La música también se calla en segundo plano: nada más molesto que una
+    // pestaña olvidada que sigue sonando.
+    if (document.hidden) music.suspend();
+    else music.resume();
+  });
   window.addEventListener('blur', () => setPaused(true));
   window.addEventListener('focus', () => setPaused(false));
 }
@@ -125,7 +206,10 @@ function startGame() {
   const name = (el.name.value || '').trim().slice(0, 14);
   setName(name);
 
-  const player = world.spawnPlayer(name || 'tú');
+  // Pulsar Jugar es el gesto que los navegadores exigen para dejar sonar audio.
+  music.start();
+
+  const player = world.spawnPlayer(name || 'tú', selectedSkinId);
   lastAliveRank = world.playerRank;
   camera.snapTo(player);
   input.reset(player.angle);

@@ -4,7 +4,7 @@ const KEY = 'nagi.save.v1';
  * Récord y nombre. En modo privado localStorage puede lanzar excepción al
  * escribir: se degrada a memoria en vez de tumbar el juego.
  */
-let memory = { best: 0, name: '', bestKills: 0 };
+let memory = { best: 0, name: '', bestKills: 0, skin: '', muted: false };
 let usable = true;
 
 function read() {
@@ -38,6 +38,26 @@ export function getName() {
 export function setName(name) {
   read();
   memory.name = (name || '').slice(0, 14);
+  write();
+}
+
+export function getSkinId() {
+  return read().skin || '';
+}
+
+export function setSkinId(id) {
+  read();
+  memory.skin = id || '';
+  write();
+}
+
+export function isMuted() {
+  return read().muted === true;
+}
+
+export function setMuted(muted) {
+  read();
+  memory.muted = !!muted;
   write();
 }
 

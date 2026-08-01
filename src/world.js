@@ -3,14 +3,9 @@ import { FoodField } from './food.js';
 import { SpatialGrid } from './grid.js';
 import { makePersonality, thinkBot } from './bots.js';
 import { pickNames } from './names.js';
-import {
-  WORLD_RADIUS,
-  SNAKE,
-  BOTS,
-  SNAKE_PALETTES,
-  PLAYER_PALETTE,
-} from './config.js';
-import { randRange, randomPointInCircle, TAU } from './utils.js';
+import { WORLD_RADIUS, SNAKE, BOTS } from './config.js';
+import { randRange, randomPointInCircle, pick, TAU } from './utils.js';
+import { SKINS, getSkin, DEFAULT_SKIN_ID } from './skins.js';
 
 const INITIAL_SEGMENT_CAPACITY = 16384;
 
@@ -40,7 +35,7 @@ export class World {
     this._leaderboard = [];
   }
 
-  reset(playerName) {
+  reset(playerName, playerSkinId) {
     this.time = 0;
     this.events.length = 0;
     this.snakes.length = 0;
@@ -50,7 +45,7 @@ export class World {
       id: 0,
       name: playerName || 'tú',
       isPlayer: true,
-      palette: PLAYER_PALETTE,
+      skin: getSkin(playerSkinId || DEFAULT_SKIN_ID),
     });
     this.player = player;
     this.snakes.push(player);
@@ -61,7 +56,9 @@ export class World {
         id: i + 1,
         name: names[i],
         isPlayer: false,
-        palette: SNAKE_PALETTES[i % SNAKE_PALETTES.length],
+        // Skins al azar entre los bots: una arena donde todos son iguales se
+        // siente artificial, y los animales son justamente lo que da vida.
+        skin: pick(SKINS),
       });
       bot.ai = makePersonality();
       bot.respawnIn = 0;
@@ -83,8 +80,9 @@ export class World {
   }
 
   /** Hace nacer al jugador en un hueco despejado. Se llama al pulsar Jugar. */
-  spawnPlayer(name) {
+  spawnPlayer(name, skinId) {
     if (name) this.player.name = name;
+    if (skinId) this.player.setSkin(skinId);
     const spot = this._findSpawnSpot();
     this.player.spawn(spot.x, spot.y, Math.atan2(-spot.y, -spot.x), SNAKE.startMass);
     // Sin esto el puesto sale como "—" hasta el primer tick de simulación.

@@ -22,6 +22,12 @@ necesitan `http://`, no `file://`.
 | Escritorio | mouse o WASD/flechas | clic izquierdo o barra espaciadora |
 | Celular    | arrastra el dedo   | segundo dedo, o el botón del rayo |
 
+En el menú se elige criatura: seis serpientes de colores y siete animales (vaca,
+pez, león, perro, gato, gusano y capibara). La elección queda guardada. Los bots
+toman una al azar.
+
+El botón de abajo a la izquierda silencia la música.
+
 Acelerar consume masa y la va soltando detrás tuyo. Esa es la decisión central
 del juego: la velocidad se paga con tamaño, y lo que gastas se lo puede comer
 quien te persigue.
@@ -54,7 +60,9 @@ src/
   render.js   Canvas 2D. El único archivo que sabe que existe un canvas.
   input.js    Traduce mouse/teclado/tacto a (ángulo deseado, acelerando)
   hud.js      Marcador, tabla de posiciones y avisos
-  storage.js  Récord y nombre
+  skins.js    Los aspectos disponibles: cómo se pinta el cuerpo y qué lleva la cabeza
+  audio.js    Música de fondo sintetizada en vivo, sin archivos de audio
+  storage.js  Récord, nombre, criatura elegida y si la música está silenciada
   names.js    Nombres de los bots
   main.js     Arranque y cableado
 ```
@@ -78,6 +86,10 @@ y 0.6 ms de simulación por cuadro, sobre un presupuesto de 16.7 ms.
 - El multijugador es de bots. `world.js` no asume que las serpientes se simulan
   localmente, así que un servidor autoritativo entraría sin rehacer el juego.
 - `THEME.glow` en `config.js` cambia el aspecto: 0 es plano, 1 devuelve el look neón oscuro.
+- Agregar un animal es agregar un objeto a `SKINS` en `skins.js`. El dibujo lo
+  interpreta solo, y la miniatura del menú sale de las mismas rutinas que el juego.
+- No hay archivos de música: `audio.js` sintetiza la progresión con osciladores.
+  Un MP3 decente pesaría más que todo el juego junto.
 - `window.__nagi` expone el mundo, el render y la cámara para depurar desde la consola.
 - El service worker cachea agresivamente. Durante el desarrollo, sírvelo con
   `Cache-Control: no-store` o desregístralo, o no verás tus cambios.
