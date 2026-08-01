@@ -96,6 +96,10 @@ export class Input {
     };
 
     this._onKeyDown = (e) => {
+      // Si el jugador está escribiendo su nombre, las teclas son letras y no
+      // controles. Sin esto, WASD y la barra espaciadora nunca llegan al campo.
+      if (isTyping(e.target)) return;
+
       if (e.code === 'Space') {
         this.spaceDown = true;
         e.preventDefault();
@@ -108,6 +112,7 @@ export class Input {
     };
 
     this._onKeyUp = (e) => {
+      if (isTyping(e.target)) return;
       if (e.code === 'Space') this.spaceDown = false;
       this.keys.delete(e.code);
     };
@@ -195,6 +200,12 @@ export class Input {
     if (x === 0 && y === 0) return null;
     return normalizeAngle(Math.atan2(y, x));
   }
+}
+
+function isTyping(target) {
+  if (!target) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable === true;
 }
 
 const DIRECTION_KEYS = {

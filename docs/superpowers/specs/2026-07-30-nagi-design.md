@@ -29,8 +29,25 @@ De ahí salen las dos restricciones que mandan sobre todas las decisiones:
 | Alcance v1 | Solo el núcleo, muy pulido | En un `.io` el 90% del valor está en cómo se siente girar y acelerar. |
 | Control móvil | Follow (la serpiente persigue el dedo) | Cero curva de aprendizaje. Entrada aislada para sumar Joystick después. |
 | Identidad | Propia — "Nagi" | Copiar marca ajena cierra la puerta a monetizar. `Nagi` viene de *nāginī* (sánscrito). |
-| Estética | Neón profundo | Máximo contraste = se lee bien en pantalla barata con brillo bajo. |
+| Estética | Día claro, plana | Ver más abajo: el neón oscuro se descartó al jugarlo. |
 | Tecnología | Vanilla JS + Canvas 2D, sin dependencias | Carga instantánea, cero build, cero mantenimiento de dependencias. |
+
+## Por qué se cambió la estética
+
+La primera versión fue "Neón profundo": fondo casi negro, cuerpos con halo. Se ve
+muy bien en una captura. Al jugarlo unos minutos, cansa la vista — el brillo sobre
+negro no se sostiene en sesiones largas, que es exactamente lo que este juego pide.
+
+Se reemplazó por un fondo claro con cuerpos planos, saturados y con borde oscuro.
+Mismo contraste, sin deslumbre. Es también lo que usan los juegos del género que
+la gente juega durante horas.
+
+Salió más barato de dibujar, y por bastante: los halos obligaban a estampar cada
+cuenta con un margen enorme de píxeles casi transparentes. Sacarlos bajó el
+render de 1.87 ms a 0.63 ms por cuadro.
+
+El look viejo no se borró. `THEME.glow` en `config.js` lo trae de vuelta: en 0 es
+plano, en 1 vuelve el neón. Los sprites leen ese número al construirse.
 
 ## Mecánica
 
@@ -157,26 +174,45 @@ El juego se verifica ejecutándolo, pero la lógica pura se prueba aparte, en
 Todo lo de abajo se midió, no se estimó.
 
 - **Pruebas de lógica:** 37 de 37 pasan.
-- **Rendimiento en el peor caso** (18 serpientes al tamaño máximo, todas en cámara):
-  1.87 ms de dibujo + 0.53 ms de simulación = 2.41 ms por cuadro, el 14% del
+- **Rendimiento en el peor caso** (todas las serpientes al tamaño máximo, en cámara):
+  0.63 ms de dibujo + 0.63 ms de simulación = 1.25 ms por cuadro, el 8% del
   presupuesto de 16.7 ms.
-- **Simulación de 60 segundos:** sin NaN, sin fugas (el pool de comida se estabiliza),
-  0.26 ms por tick.
-- **Salud de la arena:** el 98% de las muertes son serpientes comiéndose entre sí, y
-  solo el 2% son choques contra el borde.
+- **Simulación de 90 segundos:** sin NaN, sin fugas (el pool de comida se estabiliza).
+- **Salud de la arena:** vida media de un bot 37 s; cero muertes contra el borde;
+  la tabla muestra jerarquía real (723 / 492 / 295 / 237 / 164) en vez de todos
+  apiñados en el mismo tamaño.
 
-Ese último número costó un arreglo. La primera versión normalizaba el peligro de
-forma que una amenaza lejana casi no puntuaba, así que a los bots les salía más
-barato seguir recto hacia la pared que girar: 76 suicidios contra el borde por
-minuto. Poniéndole un piso de 0.42 al peligro detectado, bajó a 2.
+## Cómo se llegó a esos bots
+
+La IA pasó por tres versiones, y las dos primeras se descartaron con mediciones,
+no con opiniones.
+
+**Peligro binario.** "¿Choca o no choca?", normalizado de forma que una amenaza
+lejana casi no puntuaba. A los bots les salía más barato seguir recto hacia la
+pared que girar: 76 suicidios contra el borde por minuto.
+
+**Peligro con piso.** Cualquier amenaza detectada puntúa al menos 0.42. Los
+choques contra el borde cayeron a casi cero, pero los bots seguían muriendo cada
+15 segundos y nadie pasaba de masa 374.
+
+**Distancia libre.** En vez de "choca / no choca", cada rumbo candidato mide
+*cuánto camino despejado* tiene. Un callejón sin salida de 200 unidades no es un
+choque, pero es una trampa, y con una señal binaria el bot se metía igual. A eso
+se sumaron tres cosas: objetivos por *montón* de comida en vez de la bolita más
+cercana, evitar cabezas de tamaño parecido —de frente mueren las dos, y
+ignorarlo hacía que se aniquilaran de a pares— y un tope a la agresividad,
+porque una arena donde todos cazan se consume sola y nadie llega a ser grande.
+
+Resultado: vida media de 15 s a 37 s, muertes por minuto de 131 a 53, masa
+máxima de 374 a 723.
 
 ## Pendiente conocido
 
-El rendimiento se midió en un Mac. Un celular de gama baja es del orden de 5 a 8 veces
-más lento, lo que deja el cuadro entre 12 y 19 ms: justo en el límite de los 60 fps.
-Falta medirlo en un teléfono real. Si no llega, el diseño ya contempla la salida:
-`render.js` está aislado detrás de `init/resize/draw` y se puede reemplazar por WebGL
-sin tocar el resto.
+El rendimiento se midió en un Mac. Un celular de gama baja es del orden de 5 a 8
+veces más lento, lo que con el tema plano deja el cuadro entre 6 y 10 ms: ya con
+margen cómodo sobre los 16.7 ms. Sigue faltando medirlo en un teléfono real. Si
+no llegara, `render.js` está aislado detrás de `init/resize/draw` y se puede
+reemplazar por WebGL sin tocar el resto.
 
 ## Fuera de alcance (v1)
 

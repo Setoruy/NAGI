@@ -33,6 +33,10 @@ export class Renderer {
   }
 
   _buildVignette() {
+    if (THEME.vignette <= 0) {
+      this._vignette = null;
+      return;
+    }
     const ctx = this.ctx;
     const cx = this.width / 2;
     const cy = this.height / 2;
@@ -74,8 +78,10 @@ export class Renderer {
 
     ctx.restore();
 
-    ctx.fillStyle = this._vignette;
-    ctx.fillRect(0, 0, W, H);
+    if (this._vignette !== null) {
+      ctx.fillStyle = this._vignette;
+      ctx.fillRect(0, 0, W, H);
+    }
 
     this._drawMinimap(ctx, world);
   }
@@ -111,10 +117,12 @@ export class Renderer {
     ctx.beginPath();
     ctx.arc(0, 0, WORLD_RADIUS, 0, TAU);
     ctx.strokeStyle = THEME.borderGlow;
-    ctx.lineWidth = 8 / camera.scale;
-    ctx.shadowColor = THEME.borderGlow;
-    ctx.shadowBlur = 26;
-    ctx.globalAlpha = 0.85;
+    ctx.lineWidth = 9 / camera.scale;
+    if (THEME.glow > 0) {
+      ctx.shadowColor = THEME.borderGlow;
+      ctx.shadowBlur = 26;
+    }
+    ctx.globalAlpha = 0.9;
     ctx.stroke();
     ctx.restore();
   }
@@ -218,9 +226,13 @@ export class Renderer {
       if (s.x < view.minX || s.x > view.maxX || s.y < view.minY || s.y > view.maxY) continue;
 
       const y = s.y - s.radius - 8 / camera.scale;
-      ctx.fillStyle = 'rgba(0,0,0,0.55)';
-      ctx.fillText(s.name, s.x, y + 1.5 / camera.scale);
-      ctx.fillStyle = 'rgba(255,255,255,0.82)';
+      // Halo alrededor del texto: sin él, un nombre sobre un cuerpo del mismo
+      // tono desaparece justo cuando más importa saber de quién es.
+      ctx.lineWidth = 3.5 / camera.scale;
+      ctx.strokeStyle = THEME.nameHalo;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(s.name, s.x, y);
+      ctx.fillStyle = THEME.nameColor;
       ctx.fillText(s.name, s.x, y);
     }
   }
@@ -235,9 +247,9 @@ export class Renderer {
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, TAU);
-    ctx.fillStyle = 'rgba(6, 11, 30, 0.68)';
+    ctx.fillStyle = THEME.minimapFill;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(90, 130, 240, 0.4)';
+    ctx.strokeStyle = THEME.minimapEdge;
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.clip();
@@ -245,11 +257,17 @@ export class Renderer {
     const k = r / WORLD_RADIUS;
     for (const s of world.snakes) {
       if (!s.alive) continue;
-      const isPlayer = s.isPlayer;
       ctx.beginPath();
-      ctx.arc(cx + s.x * k, cy + s.y * k, isPlayer ? 3.4 : 2, 0, TAU);
-      ctx.fillStyle = isPlayer ? '#ffffff' : s.headColor;
+      ctx.arc(cx + s.x * k, cy + s.y * k, s.isPlayer ? 4 : 2.2, 0, TAU);
+      ctx.fillStyle = s.headColor;
       ctx.fill();
+      if (s.isPlayer) {
+        // Anillo alrededor del jugador: en un mapa lleno de puntos de colores,
+        // el propio tiene que encontrarse sin buscarlo.
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = '#11203a';
+        ctx.stroke();
+      }
     }
 
     ctx.restore();

@@ -29,26 +29,34 @@ export class FoodField {
     this.free.length = 0;
     for (let i = 0; i < FOOD.count; i++) {
       const p = randomPointInCircle(WORLD_RADIUS * 0.97);
-      this.add(p.x, p.y, randRange(FOOD.minValue, FOOD.maxValue), pick(PELLET_COLORS));
+      this.add(p.x, p.y, randRange(FOOD.minValue, FOOD.maxValue), pick(PELLET_COLORS), 'grain');
     }
   }
 
-  add(x, y, value, color) {
-    const radius =
-      FOOD.minRadius +
-      ((value - FOOD.minValue) / (FOOD.maxValue - FOOD.minValue)) *
-        (FOOD.maxRadius - FOOD.minRadius);
+  /**
+   * @param kind 'grain' (comida del mapa) | 'spark' (soltado al acelerar) | 'loot' (de una muerte)
+   *
+   * El tamaño lo decide el tipo, no el valor. Que el botín se vea distinto es
+   * información de juego: le dice al jugador dónde murió alguien, y eso vale más
+   * que la precisión de representar cuánta masa tiene cada bolita.
+   */
+  add(x, y, value, color, kind) {
+    const k = kind || 'grain';
+    const [rMin, rMax] = FOOD.radius[k] || FOOD.radius.grain;
+    const [vMin, vMax] = FOOD.valueSpan[k] || FOOD.valueSpan.grain;
+
+    // Dentro de su rango, sí se ordena por valor.
+    const t = Math.max(0, Math.min(1, (value - vMin) / Math.max(0.001, vMax - vMin)));
+    const radius = rMin + t * (rMax - rMin);
 
     const idx = this.free.length > 0 ? this.free.pop() : this.items.length;
     const existing = this.items[idx];
+    const color2 = color || pick(PELLET_COLORS);
 
     if (existing === undefined) {
       this.items[idx] = {
-        x,
-        y,
-        value,
-        radius: Math.max(FOOD.minRadius, Math.min(FOOD.maxRadius, radius)),
-        color: color || pick(PELLET_COLORS),
+        x, y, value, radius, kind: k,
+        color: color2,
         active: true,
         phase: Math.random() * TAU,
       };
@@ -56,8 +64,9 @@ export class FoodField {
       existing.x = x;
       existing.y = y;
       existing.value = value;
-      existing.radius = Math.max(FOOD.minRadius, Math.min(FOOD.maxRadius, radius));
-      existing.color = color || pick(PELLET_COLORS);
+      existing.radius = radius;
+      existing.kind = k;
+      existing.color = color2;
       existing.active = true;
       existing.phase = Math.random() * TAU;
     }
@@ -88,7 +97,7 @@ export class FoodField {
     let missing = FOOD.count - this.activeCount;
     while (missing-- > 0) {
       const p = randomPointInCircle(WORLD_RADIUS * 0.97);
-      this.add(p.x, p.y, randRange(FOOD.minValue, FOOD.maxValue), pick(PELLET_COLORS));
+      this.add(p.x, p.y, randRange(FOOD.minValue, FOOD.maxValue), pick(PELLET_COLORS), 'grain');
     }
   }
 
@@ -130,7 +139,15 @@ export class FoodField {
    */
   dropLoot(snake) {
     const total = snake.mass * (1 - FOOD.dropLossRatio);
-    const count = Math.max(3, Math.round(total / FOOD.dropPelletMass));
+
+    // El tope es lo que hace que matar a un grande se sienta distinto: pasado
+    // cierto tamaño no salen MÁS bolitas, salen bolitas más gordas. Sin él, la
+    // masa se repartía siempre en porciones de nueve y la muerte de un gigante
+    // se veía igual que la de un recién nacido, solo que más larga.
+    const count = Math.min(
+      FOOD.dropMaxPellets,
+      Math.max(3, Math.round(total / FOOD.dropPelletMass))
+    );
     const perPellet = total / count;
     const segs = snake.segmentCount;
 
@@ -145,12 +162,9 @@ export class FoodField {
         x = snake.x + randRange(-20, 20);
         y = snake.y + randRange(-20, 20);
       }
-      this.add(
-        x,
-        y,
-        Math.min(FOOD.maxValue * 2.2, perPellet),
-        snake.bodyColors[i % snake.bodyColors.length]
-      );
+      // Sin tope al valor: cualquier recorte aquí destruye masa en silencio, y
+      // el reparto en `count` ya la mantiene en un rango razonable.
+      this.add(x, y, perPellet, snake.bodyColors[i % snake.bodyColors.length], 'loot');
     }
   }
 }

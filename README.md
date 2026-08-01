@@ -70,13 +70,14 @@ brillo ya horneado, y después solo se estampa con `drawImage`.
 
 **Recorte por cámara.** Nada fuera de pantalla llega siquiera a intentarse.
 
-Medido en el peor caso (18 serpientes al tamaño máximo): 1.9 ms de dibujo y
-0.5 ms de simulación por cuadro, sobre un presupuesto de 16.7 ms.
+Medido en el peor caso (todas las serpientes al tamaño máximo): 0.6 ms de dibujo
+y 0.6 ms de simulación por cuadro, sobre un presupuesto de 16.7 ms.
 
 ## Notas
 
 - El multijugador es de bots. `world.js` no asume que las serpientes se simulan
   localmente, así que un servidor autoritativo entraría sin rehacer el juego.
+- `THEME.glow` en `config.js` cambia el aspecto: 0 es plano, 1 devuelve el look neón oscuro.
 - `window.__nagi` expone el mundo, el render y la cámara para depurar desde la consola.
 - El service worker cachea agresivamente. Durante el desarrollo, sírvelo con
   `Cache-Control: no-store` o desregístralo, o no verás tus cambios.

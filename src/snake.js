@@ -87,9 +87,10 @@ export class Snake {
 
       while (this.boostBudget >= SNAKE.boostMassPerPellet) {
         this.boostBudget -= SNAKE.boostMassPerPellet;
-        const tailIdx = Math.min(this.segmentCount - 1, 6);
-        const p = this.segments[tailIdx] || this;
-        onDropPellet(p.x, p.y, SNAKE.boostMassPerPellet * 0.75, this.headColor);
+        // Detrás de la COLA, no de la cabeza. Lo que sueltas queda atrás para
+        // quien te persigue: por eso huir acelerando alimenta a tu perseguidor.
+        const tail = this.segments[this.segmentCount - 1] || this;
+        onDropPellet(tail.x, tail.y, SNAKE.boostMassPerPellet * 0.8, this.headColor);
       }
     }
 

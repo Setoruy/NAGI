@@ -104,7 +104,7 @@ export class World {
     // 2. Todos avanzan.
     for (const s of this.snakes) {
       if (!s.alive) continue;
-      s.update(dt, (x, y, mass, color) => this.food.add(x, y, mass, color));
+      s.update(dt, (x, y, mass, color) => this.food.add(x, y, mass, color, 'spark'));
     }
 
     // 3. Rejillas al día antes de resolver choques.

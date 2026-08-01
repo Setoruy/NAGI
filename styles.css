@@ -1,16 +1,20 @@
-/* Nagi — paleta "Neón profundo".
-   El juego vive en el canvas; esto es solo el marco: menús y HUD. */
+/* Nagi — paleta "Día claro".
+   El juego vive en el canvas; esto es solo el marco: menús y HUD.
+
+   Todo el tema sale de estas variables. Si algún día vuelve el look oscuro, se
+   cambian aquí y en THEME de config.js, y no hay que tocar nada más. */
 
 :root {
-  --bg: #070c1c;
-  --panel: rgba(12, 18, 42, 0.86);
-  --edge: rgba(96, 132, 240, 0.24);
-  --text: #eaf0ff;
-  --muted: #8b9ac4;
-  --accent: #2ee6d6;
-  --accent2: #7b2ff7;
-  --good: #5df7a4;
-  --bad: #ff4d7d;
+  --bg: #e9eff7;
+  --ink: #17233c;
+  --muted: #5d6d8c;
+  --panel: rgba(255, 255, 255, 0.94);
+  --panel-solid: #ffffff;
+  --edge: rgba(60, 95, 150, 0.2);
+  --accent: #0e9488;
+  --accent-deep: #5b21b6;
+  --good: #12855b;
+  --bad: #d61f45;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -22,7 +26,7 @@ html, body {
   height: 100%;
   overflow: hidden;
   background: var(--bg);
-  color: var(--text);
+  color: var(--ink);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
@@ -58,6 +62,9 @@ html, body {
   position: absolute;
   top: calc(12px + var(--safe-top));
   left: 12px;
+  /* El HUD flota sobre el juego sin panel: un halo claro lo mantiene legible
+     aunque justo debajo pase una serpiente oscura. */
+  text-shadow: 0 1px 3px rgba(255, 255, 255, 0.95), 0 0 10px rgba(255, 255, 255, 0.8);
 }
 
 .stat { display: flex; flex-direction: column; line-height: 1.05; }
@@ -73,10 +80,10 @@ html, body {
   font-size: 30px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 0 18px rgba(46, 230, 214, 0.5);
+  color: var(--ink);
 }
 
-.stat.small > strong { font-size: 15px; text-shadow: none; }
+.stat.small > strong { font-size: 15px; }
 
 .stat-row { display: flex; gap: 14px; margin-top: 8px; }
 
@@ -86,10 +93,11 @@ html, body {
   right: 12px;
   width: 168px;
   padding: 9px 11px;
-  background: rgba(8, 13, 33, 0.62);
+  background: rgba(255, 255, 255, 0.82);
   border: 1px solid var(--edge);
   border-radius: 11px;
   backdrop-filter: blur(7px);
+  box-shadow: 0 4px 16px rgba(30, 60, 110, 0.1);
 }
 
 .board-title {
@@ -112,12 +120,12 @@ html, body {
   grid-template-columns: 16px 1fr auto;
   gap: 6px;
   padding: 2px 0;
-  color: #c3cfee;
+  color: #33436a;
 }
 
 .board-row.is-player {
-  color: var(--accent);
-  font-weight: 700;
+  color: var(--accent-deep);
+  font-weight: 800;
 }
 
 .board-pos { color: var(--muted); }
@@ -143,15 +151,17 @@ html, body {
   padding: 5px 13px;
   border-radius: 99px;
   font-size: 13px;
-  font-weight: 600;
-  background: rgba(10, 16, 40, 0.85);
+  font-weight: 700;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.94);
   border: 1px solid var(--edge);
+  box-shadow: 0 3px 12px rgba(30, 60, 110, 0.14);
   transition: opacity 0.5s, transform 0.5s;
 }
 
 .feed-item.is-out { opacity: 0; transform: translateY(-8px); }
-.feed-good { color: var(--good); border-color: rgba(93, 247, 164, 0.4); }
-.feed-bad  { color: var(--bad);  border-color: rgba(255, 77, 125, 0.4); }
+.feed-good { color: var(--good); border-color: rgba(18, 133, 91, 0.4); }
+.feed-bad  { color: var(--bad);  border-color: rgba(214, 31, 69, 0.4); }
 
 /* ============ Botón de acelerar (táctil) ============ */
 
@@ -162,17 +172,18 @@ html, body {
   width: 66px;
   height: 66px;
   border-radius: 50%;
-  border: 1.5px solid rgba(46, 230, 214, 0.5);
-  background: radial-gradient(circle at 50% 35%, rgba(46,230,214,0.3), rgba(10,16,40,0.7));
+  border: 1.5px solid rgba(14, 148, 136, 0.55);
+  background: rgba(255, 255, 255, 0.88);
   color: var(--accent);
   display: grid;
   place-items: center;
   touch-action: none;
-  transition: transform 0.08s;
+  box-shadow: 0 4px 16px rgba(30, 60, 110, 0.18);
+  transition: transform 0.08s, background 0.08s;
 }
 
 #boost-btn[hidden] { display: none; }
-#boost-btn:active { transform: scale(0.9); }
+#boost-btn:active { transform: scale(0.9); background: rgba(14, 148, 136, 0.2); }
 #boost-btn svg { width: 27px; height: 27px; fill: currentColor; }
 
 /* ============ Pantallas ============ */
@@ -183,12 +194,14 @@ html, body {
   display: grid;
   place-items: center;
   padding: 20px;
-  background: radial-gradient(ellipse at center, rgba(7,12,28,0.72), rgba(4,7,18,0.94));
+  /* Traslúcido a propósito: detrás sigue corriendo la arena, y verla moverse
+     vende el juego mejor que cualquier texto del menú. */
+  background: rgba(226, 234, 245, 0.55);
   pointer-events: auto;
 }
 
 .screen[hidden] { display: none; }
-.screen.soft { background: rgba(4, 7, 18, 0.6); }
+.screen.soft { background: rgba(226, 234, 245, 0.5); }
 
 .panel {
   width: min(370px, 100%);
@@ -198,7 +211,7 @@ html, body {
   border: 1px solid var(--edge);
   border-radius: 20px;
   backdrop-filter: blur(14px);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 20px 60px rgba(28, 55, 100, 0.18);
 }
 
 .panel.small { padding: 22px 26px; }
@@ -208,14 +221,13 @@ html, body {
   font-size: 60px;
   font-weight: 900;
   letter-spacing: -0.03em;
-  background: linear-gradient(100deg, var(--accent2), var(--accent) 60%, var(--good));
+  background: linear-gradient(100deg, var(--accent-deep), #0891b2 55%, var(--accent));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 0 26px rgba(46, 230, 214, 0.35));
 }
 
-.panel h2 { margin: 0 0 4px; font-size: 25px; }
+.panel h2 { margin: 0 0 4px; font-size: 25px; color: var(--ink); }
 
 .tagline {
   margin: 2px 0 20px;
@@ -228,16 +240,17 @@ html, body {
   padding: 13px 15px;
   margin-bottom: 10px;
   font-size: 16px; /* menos de 16px hace que iOS haga zoom al enfocar */
-  color: var(--text);
+  font-family: inherit;
+  color: var(--ink);
   text-align: center;
-  background: rgba(4, 8, 22, 0.75);
+  background: #f4f7fb;
   border: 1px solid var(--edge);
   border-radius: 12px;
   outline: none;
 }
 
-#name-input:focus { border-color: var(--accent); }
-#name-input::placeholder { color: #56628a; }
+#name-input:focus { border-color: var(--accent); background: #fff; }
+#name-input::placeholder { color: #9aa8c2; }
 
 button.primary, button.ghost {
   width: 100%;
@@ -252,9 +265,9 @@ button.primary, button.ghost {
 }
 
 button.primary {
-  color: #04121a;
-  background: linear-gradient(100deg, var(--accent), var(--good));
-  box-shadow: 0 8px 26px rgba(46, 230, 214, 0.28);
+  color: #ffffff;
+  background: linear-gradient(100deg, var(--accent-deep), #0891b2);
+  box-shadow: 0 8px 22px rgba(91, 33, 182, 0.28);
 }
 
 button.ghost {
@@ -265,8 +278,8 @@ button.ghost {
 }
 
 button.primary:active, button.ghost:active { transform: scale(0.97); }
-button.primary:hover { filter: brightness(1.07); }
-button.ghost:hover { color: var(--text); }
+button.primary:hover { filter: brightness(1.08); }
+button.ghost:hover { color: var(--ink); background: rgba(60, 95, 150, 0.06); }
 
 .record {
   margin: 16px 0 0;
@@ -274,7 +287,7 @@ button.ghost:hover { color: var(--text); }
   color: var(--muted);
 }
 
-.record strong { color: var(--text); }
+.record strong { color: var(--ink); }
 
 .how {
   margin-top: 20px;
@@ -296,7 +309,7 @@ button.ghost:hover { color: var(--text); }
 }
 
 .how-item.warn {
-  color: #a9b7dd;
+  color: #46567a;
   line-height: 1.45;
   text-align: center;
 }
@@ -307,8 +320,8 @@ button.ghost:hover { color: var(--text); }
   padding: 3px 9px;
   border-radius: 6px;
   font-weight: 700;
-  color: var(--text);
-  background: rgba(96, 132, 240, 0.16);
+  color: var(--ink);
+  background: rgba(60, 95, 150, 0.1);
   border: 1px solid var(--edge);
 }
 
@@ -331,7 +344,7 @@ button.ghost:hover { color: var(--text); }
 .result.big strong {
   font-size: 44px;
   font-weight: 900;
-  text-shadow: 0 0 26px rgba(46, 230, 214, 0.45);
+  color: var(--accent-deep);
 }
 
 /* Ayuda distinta según el dispositivo: mostrar "clic" en un celular confunde.
