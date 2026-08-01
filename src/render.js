@@ -136,7 +136,12 @@ export class Renderer {
 
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      if (!it.active) continue;
+      // El hueco es posible y no es un error: en línea el servidor manda solo
+      // los pellets activos con su índice original, así que el array llega con
+      // agujeros donde había inactivos. Sin esta guarda el dibujo reventaba
+      // justo antes de las serpientes, y el juego se veía como una cuadrícula
+      // vacía sin dar ni un aviso.
+      if (it === undefined || !it.active) continue;
       if (it.x < view.minX - 20 || it.x > view.maxX + 20) continue;
       if (it.y < view.minY - 20 || it.y > view.maxY + 20) continue;
 

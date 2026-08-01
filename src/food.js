@@ -116,7 +116,7 @@ export class FoodField {
     this.grid.clear();
     for (let i = 0; i < this.items.length; i++) {
       const it = this.items[i];
-      if (it.active) this.grid.insert(it.x, it.y, i);
+      if (it !== undefined && it.active) this.grid.insert(it.x, it.y, i);
     }
   }
 

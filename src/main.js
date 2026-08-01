@@ -306,6 +306,9 @@ function setNetStatus(text, tone) {
 function onNetState(s) {
   if (s === NET_STATE.PLAYING) {
     remoteWorld.setMyId(net.myId);
+    // Mientras no hayas nacido se mira al centro de la arena, y no a donde
+    // estuviera la cámara del modo solo.
+    camera.snapTo({ x: 0, y: 0 });
     setNetStatus('');
     lastAliveRank = 0;
     world = remoteWorld;
@@ -511,6 +514,10 @@ function stepOnline(dt) {
       // Acaba de (re)nacer: se acepta la posición del servidor tal cual, porque
       // no hay nada que predecir todavía.
       player.spawn(mine.x, mine.y, mine.angle, mine.mass);
+      // La cámara salta, no viaja. Al nacer en línea puede estar a media arena
+      // de distancia —donde la dejó el menú—, y recorrerla suavemente deja unos
+      // segundos de pantalla vacía que se leen como "el juego no funciona".
+      camera.snapTo(player);
       input.reset(mine.angle);
       wantRespawn = false;
       onlineSpawned = true;

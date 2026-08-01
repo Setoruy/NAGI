@@ -32,6 +32,9 @@ import {
   encodeFoodDelta, decodeFoodDelta,
   encodeInput, decodeInput,
 } from './src/protocol.js';
+import { RemoteWorld } from './src/remote-world.js';
+import { Renderer } from './src/render.js';
+import { Camera } from './src/camera.js';
 import { FOOD, SNAKE } from './src/config.js';
 
 const out = document.getElementById('out');
@@ -392,6 +395,80 @@ check('un mando fuera de rango no desborda el entero', (() => {
 check('el tipo de mensaje se lee sin decodificar el resto',
   messageType(encodeSnapshot(0, [])) === MSG.SNAPSHOT &&
   messageType(encodeInput(0, false, false)) === MSG.INPUT);
+
+// ---------------------------------------------------------------- render en red
+group('render · datos que llegan de la red');
+
+// Este grupo existe por un fallo concreto: el servidor manda solo los pellets
+// activos con su índice original, así que el array del cliente llegaba con
+// huecos. El dibujo tropezaba con el primero y reventaba ANTES de pintar las
+// serpientes — se veía la cuadrícula vacía, sin un solo aviso en pantalla.
+check('el mundo remoto no deja huecos al colocar comida', (() => {
+  const rw = new RemoteWorld();
+  // Índices salteados a propósito, como los que manda el servidor.
+  rw.applyFoodInit([
+    { index: 0, x: 10, y: 10, kind: 'grain', color: '#ff4fa3', value: 2 },
+    { index: 5, x: 20, y: 20, kind: 'loot', color: '#0e9488', value: 12 },
+    { index: 9, x: 30, y: 30, kind: 'spark', color: '#ffd166', value: 5 },
+  ]);
+  for (let i = 0; i < rw.food.items.length; i++) {
+    if (rw.food.items[i] === undefined) return false;
+  }
+  return rw.food.activeCount === 3;
+})());
+
+check('dibujar un mundo con comida agujereada no lanza', (() => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 320;
+  canvas.height = 200;
+  // El renderizador mide el canvas por su tamaño CSS; fuera del documento vale 0,
+  // así que se le fijan las dimensiones a mano.
+  const r = new Renderer();
+  r.canvas = canvas;
+  r.ctx = canvas.getContext('2d');
+  r.dpr = 1;
+  r.width = 320;
+  r.height = 200;
+  r._buildVignette();
+
+  const rw = new RemoteWorld();
+  // Se fuerza el caso patológico saltándose el relleno, que es exactamente el
+  // estado en que llegaba antes del arreglo.
+  rw.food.items[0] = { x: 0, y: 0, value: 2, radius: 5, kind: 'grain', color: '#ff4fa3', active: true, phase: 0 };
+  rw.food.items[7] = { x: 40, y: 40, value: 2, radius: 5, kind: 'grain', color: '#ffd166', active: true, phase: 0 };
+
+  rw.applyRoster(new Map([[1, { name: 'x', skin: 'nagi', bot: true }]]));
+  rw.applySnapshot([{ id: 1, x: 0, y: 0, angle: 0, mass: 50, alive: true, boosting: false }], -1);
+
+  try {
+    r.draw(rw, new Camera());
+  } catch (_) {
+    return false;
+  }
+  return true;
+})());
+
+check('una serpiente remota recién creada obtiene cuerpo', (() => {
+  const rw = new RemoteWorld();
+  rw.applyRoster(new Map([[3, { name: 'remota', skin: 'gato', bot: false }]]));
+  const s = rw.snakes[0];
+  if (s.segmentCount !== 0) return false; // nace sin cuerpo: aún no ha llegado posición
+  rw.applySnapshot([{ id: 3, x: 100, y: -50, angle: 1, mass: 120, alive: true, boosting: false }], -1);
+  return s.alive && s.segmentCount > 5 && Number.isFinite(s.x);
+})());
+
+check('un salto enorme rehace el cuerpo en vez de estirarlo', (() => {
+  const rw = new RemoteWorld();
+  rw.applyRoster(new Map([[4, { name: 'r', skin: 'nagi', bot: true }]]));
+  rw.applySnapshot([{ id: 4, x: 0, y: 0, angle: 0, mass: 100, alive: true, boosting: false }], -1);
+  rw.applySnapshot([{ id: 4, x: 1200, y: -900, angle: 2, mass: 100, alive: true, boosting: false }], -1);
+  const s = rw.snakes[0];
+  // Ninguna cuenta debe quedarse atrás dibujando una raya cruzando el mapa.
+  for (let i = 0; i < s.segmentCount; i++) {
+    if (Math.hypot(s.segments[i].x - s.x, s.segments[i].y - s.y) > s.bodyLength + 50) return false;
+  }
+  return true;
+})());
 
 // ---------------------------------------------------------------- audio
 group('audio · robustez');

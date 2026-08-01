@@ -113,6 +113,14 @@ export class RemoteWorld {
   }
 
   _putFood(f) {
+    // Se rellenan los índices que se salten con casillas apagadas, para que el
+    // array quede denso. El servidor solo manda los pellets activos, así que
+    // colocarlos en su índice original abre huecos: quien recorra el array
+    // después se encuentra `undefined` donde esperaba un objeto.
+    for (let i = this.food.items.length; i < f.index; i++) {
+      this.food.items[i] = { x: 0, y: 0, value: 0, radius: 0, kind: 'grain', color: '#000000', active: false, phase: 0 };
+    }
+
     const existing = this.food.items[f.index];
     const radius = radiusFor(f.kind, f.value);
     if (existing === undefined) {
