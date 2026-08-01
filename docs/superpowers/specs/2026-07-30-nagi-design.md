@@ -166,9 +166,9 @@ La miniatura del menú pasa por las mismas rutinas de dibujo que el juego.
 Dibujarlas aparte sería garantizar que algún día la vista previa y la realidad
 dejen de coincidir.
 
-## Música
+## Sonido
 
-Sintetizada en vivo con osciladores, sin ningún archivo de audio. Un MP3 decente
+Todo sintetizado en vivo con osciladores, sin ningún archivo de audio. Un MP3 decente
 son cientos de kilobytes —más que todo el juego junto— y este proyecto se sostiene
 sobre cargar rápido.
 
@@ -178,7 +178,23 @@ carácter: la música de un juego que dura horas tiene que poder ignorarse.
 
 Se construye recién con el primer gesto del jugador, porque los navegadores no
 dejan sonar nada antes. Se calla sola en segundo plano, y el botón de silencio
-queda guardado.
+—que apaga música y efectos por igual— queda guardado.
+
+**Efectos.** Tres: comer, matar y morir. El de comer es idéntico para una bolita
+chica que para el botín de un gigante, a propósito: variar el tono por tamaño
+convierte una señal clara en ruido informativo que nadie descifra.
+
+El problema real no es sintetizarlos sino su cadencia. Con el imán activo, una
+serpiente grande atravesando un botín se traga decenas de pellets en unos pocos
+cuadros: un sonido por pellet sería una ametralladora. Hay un intervalo mínimo de
+55 ms entre efectos de comer, así que doscientos intentos simultáneos producen
+uno solo. En juego normal la cadencia queda muy por debajo de ese techo y el
+limitador ni actúa; solo aparece cuando se amontonan.
+
+Los volúmenes están escalonados por importancia: morir es lo más fuerte, comer lo
+más suave, porque es lo que más se repite.
+
+Solo suena lo del jugador. Veintidós bots comiendo sin parar sería inescuchable.
 
 ## Errores y casos límite
 
@@ -207,7 +223,7 @@ El juego se verifica ejecutándolo, pero la lógica pura se prueba aparte, en
 
 Todo lo de abajo se midió, no se estimó.
 
-- **Pruebas de lógica:** 43 de 43 pasan.
+- **Pruebas de lógica:** 46 de 46 pasan.
 - **Rendimiento en el peor caso** (todas al tamaño máximo, todas con decoración de
   cabeza, todas en cámara): 0.48 ms de dibujo + 0.55 ms de simulación = 1.03 ms
   por cuadro, el 6% del presupuesto de 16.7 ms.
@@ -217,6 +233,11 @@ Todo lo de abajo se midió, no se estimó.
   (27–35), masa pico 774 (632–994), y cero muertes contra el borde en las cinco.
 - **Prioridad por el botín:** en 40 ensayos con botín a un lado y *más* granos al
   otro a la misma distancia, el bot eligió el botín 40 veces.
+- **Sonido:** medido con un analizador intercalado en el bus, no dando por hecho
+  que crear nodos equivale a sonar. Silencio 0.0000; comer 0.1002; matar 0.1896;
+  morir 0.2719. El limitador colapsa 200 intentos simultáneos de comer en 1
+  sonido. Los tres efectos se dispararon por el bucle real del juego, no llamados
+  a mano.
 
 ## Cómo se llegó a esos bots
 

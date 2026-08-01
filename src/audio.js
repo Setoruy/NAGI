@@ -12,6 +12,175 @@
 
 const midiToFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
+/**
+ * Un solo AudioContext para música y efectos.
+ *
+ * Los navegadores limitan cuántos contextos puede abrir una página, y además
+ * compartirlo deja que el botón de silencio corte todo de una vez. Se crea
+ * perezosamente, y solo desde un gesto del jugador: antes de eso el navegador
+ * no deja sonar nada, con razón.
+ */
+let sharedCtx = null;
+
+function ensureContext() {
+  if (sharedCtx !== null) return sharedCtx;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null; // navegador sin Web Audio: el juego sigue, mudo
+  try {
+    sharedCtx = new Ctx();
+  } catch (_) {
+    sharedCtx = null;
+  }
+  return sharedCtx;
+}
+
+/**
+ * Efectos de sonido.
+ *
+ * También sintetizados: son unas pocas líneas de osciladores contra dos archivos
+ * más que descargar.
+ */
+export class Sfx {
+  constructor() {
+    this.enabled = true;
+    this.ctx = null;
+    this.bus = null;
+    this.noise = null;
+    this._lastEatAt = 0;
+  }
+
+  _prepare() {
+    if (!this.enabled) return false;
+    if (this.ctx === null) {
+      this.ctx = ensureContext();
+      if (this.ctx === null) return false;
+      this.bus = this.ctx.createGain();
+      this.bus.gain.value = 1;
+      this.bus.connect(this.ctx.destination);
+    }
+    if (this.ctx.state === 'suspended') return false;
+    return true;
+  }
+
+  /**
+   * Al comer. El mismo sonido para una bolita chica que para una grande.
+   *
+   * Con el imán activo, una serpiente grande se traga decenas de pellets por
+   * segundo: sin este intervalo mínimo el efecto se vuelve una ametralladora y
+   * hay que apagar el sonido a los diez segundos.
+   */
+  eat() {
+    if (!this._prepare()) return;
+    const t = this.ctx.currentTime;
+    if (t - this._lastEatAt < 0.055) return;
+    this._lastEatAt = t;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.1, t + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 2600;
+
+    gain.connect(filter);
+    filter.connect(this.bus);
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(540, t);
+    osc.frequency.exponentialRampToValueAtTime(910, t + 0.055);
+    osc.connect(gain);
+    osc.start(t);
+    osc.stop(t + 0.16);
+  }
+
+  /** Al morir: golpe grave con ruido, que corta el momento en seco. */
+  death() {
+    if (!this._prepare()) return;
+    const t = this.ctx.currentTime;
+
+    // Ruido filtrado: el "choque".
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseBuffer();
+
+    const noiseFilter = this.ctx.createBiquadFilter();
+    noiseFilter.type = 'lowpass';
+    noiseFilter.frequency.setValueAtTime(2000, t);
+    noiseFilter.frequency.exponentialRampToValueAtTime(180, t + 0.55);
+
+    const noiseGain = this.ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.0001, t);
+    noiseGain.gain.exponentialRampToValueAtTime(0.3, t + 0.015);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+
+    src.connect(noiseFilter);
+    noiseFilter.connect(noiseGain);
+    noiseGain.connect(this.bus);
+    src.start(t);
+    src.stop(t + 0.7);
+
+    // Tono que cae: le da el peso de "se acabó".
+    const toneGain = this.ctx.createGain();
+    toneGain.gain.setValueAtTime(0.0001, t);
+    toneGain.gain.exponentialRampToValueAtTime(0.2, t + 0.02);
+    toneGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+
+    const toneFilter = this.ctx.createBiquadFilter();
+    toneFilter.type = 'lowpass';
+    toneFilter.frequency.value = 800;
+
+    toneGain.connect(toneFilter);
+    toneFilter.connect(this.bus);
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(200, t);
+    osc.frequency.exponentialRampToValueAtTime(55, t + 0.6);
+    osc.connect(toneGain);
+    osc.start(t);
+    osc.stop(t + 0.75);
+  }
+
+  /** Cuando el que muere es otro por tu culpa: corto y satisfactorio. */
+  kill() {
+    if (!this._prepare()) return;
+    const t = this.ctx.currentTime;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.16, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 1100;
+
+    gain.connect(filter);
+    filter.connect(this.bus);
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(320, t);
+    osc.frequency.exponentialRampToValueAtTime(110, t + 0.16);
+    osc.connect(gain);
+    osc.start(t);
+    osc.stop(t + 0.26);
+  }
+
+  /** El ruido se genera una sola vez y se reutiliza. */
+  _noiseBuffer() {
+    if (this.noise !== null) return this.noise;
+    const len = Math.floor(this.ctx.sampleRate * 0.7);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    this.noise = buf;
+    return buf;
+  }
+}
+
 // La menor, lento y sin tensión. La música de un juego que dura horas tiene que
 // poder ignorarse: cualquier melodía con carácter cansa a la tercera vuelta.
 const PROGRESSION = [
@@ -42,13 +211,8 @@ export class Music {
     if (this.running || !this.enabled) return;
 
     if (this.ctx === null) {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return; // navegador sin Web Audio: el juego sigue, mudo
-      try {
-        this.ctx = new Ctx();
-      } catch (_) {
-        return;
-      }
+      this.ctx = ensureContext();
+      if (this.ctx === null) return; // navegador sin Web Audio: el juego sigue, mudo
 
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.0001;

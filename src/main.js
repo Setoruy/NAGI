@@ -3,7 +3,7 @@ import { Renderer, drawSkinPreview } from './render.js';
 import { Camera } from './camera.js';
 import { Input } from './input.js';
 import { Hud } from './hud.js';
-import { Music } from './audio.js';
+import { Music, Sfx } from './audio.js';
 import { SKINS, getSkin, DEFAULT_SKIN_ID } from './skins.js';
 import {
   getSave,
@@ -29,6 +29,7 @@ const camera = new Camera();
 const hud = new Hud(ui);
 const input = new Input(canvas);
 const music = new Music();
+const sfx = new Sfx();
 
 const el = {
   menu: document.getElementById('screen-menu'),
@@ -79,9 +80,11 @@ function boot() {
   selectedSkinId = getSkin(getSkinId() || DEFAULT_SKIN_ID).id;
   buildSkinGrid();
 
-  music.enabled = !isMuted();
-  el.sound.classList.toggle('is-muted', !music.enabled);
-  el.sound.setAttribute('aria-pressed', String(!music.enabled));
+  const sound = !isMuted();
+  music.enabled = sound;
+  sfx.enabled = sound;
+  el.sound.classList.toggle('is-muted', !sound);
+  el.sound.setAttribute('aria-pressed', String(!sound));
 
   world.reset(save.name || 'tú', selectedSkinId);
   camera.snapTo(world.leaderboard[0] || { x: 0, y: 0 });
@@ -99,6 +102,7 @@ function boot() {
     hud,
     input,
     music,
+    sfx,
     state: () => state,
     stats: () => ({ fps, segments: world.segCount }),
   };
@@ -148,9 +152,11 @@ function markSelectedSkin() {
   }
 }
 
+/** Un solo interruptor para todo: música y efectos. */
 function toggleSound() {
   const on = !music.enabled;
   music.setEnabled(on);
+  sfx.enabled = on;
   setMuted(!on);
   el.sound.classList.toggle('is-muted', !on);
   el.sound.setAttribute('aria-pressed', String(!on));
@@ -283,6 +289,10 @@ function frame(now) {
 
     world.update(dt);
 
+    // Un solo sonido por cuadro aunque haya tragado varios pellets. El propio
+    // efecto se encarga de espaciarlos más si hace falta.
+    if (state === PLAYING && world.playerAte > 0) sfx.eat();
+
     handleEvents();
 
     // Se mira el estado, no la transición. Atrapar el cambio exacto en un cuadro
@@ -312,8 +322,10 @@ function handleEvents() {
   for (const e of events) {
     if (e.isPlayer) {
       camera.kick(0.9);
+      sfx.death();
       hud.notify(e.by ? `${e.by} te comió` : 'Chocaste con el borde', 'bad');
     } else if (e.byPlayer) {
+      sfx.kill();
       hud.notify(`Te comiste a ${e.name}`, 'good');
     }
   }

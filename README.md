@@ -26,7 +26,7 @@ En el menú se elige criatura: seis serpientes de colores y siete animales (vaca
 pez, león, perro, gato, gusano y capibara). La elección queda guardada. Los bots
 toman una al azar.
 
-El botón de abajo a la izquierda silencia la música.
+El botón de abajo a la izquierda silencia música y efectos.
 
 Acelerar consume masa y la va soltando detrás tuyo. Esa es la decisión central
 del juego: la velocidad se paga con tamaño, y lo que gastas se lo puede comer
@@ -61,7 +61,7 @@ src/
   input.js    Traduce mouse/teclado/tacto a (ángulo deseado, acelerando)
   hud.js      Marcador, tabla de posiciones y avisos
   skins.js    Los aspectos disponibles: cómo se pinta el cuerpo y qué lleva la cabeza
-  audio.js    Música de fondo sintetizada en vivo, sin archivos de audio
+  audio.js    Música y efectos, sintetizados en vivo; sin archivos de audio
   storage.js  Récord, nombre, criatura elegida y si la música está silenciada
   names.js    Nombres de los bots
   main.js     Arranque y cableado

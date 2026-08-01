@@ -24,6 +24,7 @@ import { SpatialGrid } from './src/grid.js';
 import { FoodField } from './src/food.js';
 import { Snake } from './src/snake.js';
 import { SKINS, getSkin, buildBodyColors, colorForSegment } from './src/skins.js';
+import { Music, Sfx } from './src/audio.js';
 import { FOOD, SNAKE } from './src/config.js';
 
 const out = document.getElementById('out');
@@ -286,6 +287,49 @@ field.remove(0);
 check('remove baja el conteo de activos', field.activeCount === before - 1);
 const idx = field.add(5, 5, 2, '#ffffff');
 check('add reutiliza el hueco liberado', idx === 0 && field.activeCount === before);
+
+// ---------------------------------------------------------------- audio
+group('audio · robustez');
+
+// Lo que se prueba aquí no es que suene —eso hay que medirlo en el navegador—
+// sino que el sonido JAMÁS pueda tumbar el juego. Un navegador sin Web Audio, o
+// uno que todavía no recibió un gesto del usuario, no debe romper nada.
+check('los efectos en silencio no crean contexto ni lanzan', (() => {
+  const sfx = new Sfx();
+  sfx.enabled = false;
+  try {
+    sfx.eat();
+    sfx.death();
+    sfx.kill();
+  } catch (_) {
+    return false;
+  }
+  return sfx.ctx === null;
+})());
+
+check('la música en silencio no arranca ni lanza', (() => {
+  const m = new Music();
+  m.enabled = false;
+  try {
+    m.start();
+    m.stop();
+    m.suspend();
+    m.resume();
+  } catch (_) {
+    return false;
+  }
+  return m.running === false && m.ctx === null;
+})());
+
+check('setEnabled(false) apaga la música sin contexto previo', (() => {
+  const m = new Music();
+  try {
+    m.setEnabled(false);
+  } catch (_) {
+    return false;
+  }
+  return m.enabled === false && m.running === false;
+})());
 
 // ---------------------------------------------------------------- resumen
 const sum = document.getElementById('summary');

@@ -23,6 +23,7 @@ export class World {
     this.player = null;
     this.time = 0;
     this.events = []; // cosas que la UI quiere saber: muertes, matanzas
+    this.playerAte = 0; // pellets que se comió el jugador en el último tick
 
     this.segCap = INITIAL_SEGMENT_CAPACITY;
     this.segX = new Float32Array(this.segCap);
@@ -112,10 +113,17 @@ export class World {
     // 4. Choques y muertes.
     this._resolveCollisions();
 
-    // 5. Comer.
+    // 5. Comer. Se cuenta aparte lo que se traga el jugador: es lo único que
+    //    necesita sonar, y contarlo aquí evita tener que emitir un evento por
+    //    cada pellet, que con el imán activo son decenas por segundo.
+    this.playerAte = 0;
     for (const s of this.snakes) {
       if (!s.alive) continue;
-      this.food.consume(s, dt, (value) => s.grow(value));
+      const isPlayer = s.isPlayer;
+      this.food.consume(s, dt, (value) => {
+        s.grow(value);
+        if (isPlayer) this.playerAte++;
+      });
     }
 
     this.food.replenish();

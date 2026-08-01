@@ -317,6 +317,10 @@ html, body {
 
 #sound-btn {
   position: absolute;
+  /* Por encima de las pantallas: son capas a pantalla completa que vienen
+     después en el DOM, y sin esto se comen el clic del botón mientras el menú
+     está abierto — justo cuando uno quiere bajar el volumen. */
+  z-index: 10;
   left: calc(12px + env(safe-area-inset-left, 0px));
   bottom: calc(12px + var(--safe-bottom));
   width: 40px;
