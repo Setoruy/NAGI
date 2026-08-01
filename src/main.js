@@ -44,6 +44,7 @@ let lastTime = 0;
 let lastPlayerKills = 0;
 let fps = 60;
 let lastTouchClass = null;
+let lastAliveRank = 0;
 
 function boot() {
   try {
@@ -125,6 +126,7 @@ function startGame() {
   setName(name);
 
   const player = world.spawnPlayer(name || 'tú');
+  lastAliveRank = world.playerRank;
   camera.snapTo(player);
   input.reset(player.angle);
   hud.reset();
@@ -191,15 +193,19 @@ function frame(now) {
       world.player.wantsBoost = input.boosting;
     }
 
-    const wasAlive = world.player.alive;
-    const rankBefore = world.playerRank;
+    // El puesto se guarda mientras sigue vivo: al morir sale de la tabla y se
+    // perdería el dato justo cuando hay que mostrarlo.
+    if (world.player.alive) lastAliveRank = world.playerRank;
 
     world.update(dt);
 
     handleEvents();
 
-    if (state === PLAYING && wasAlive && !world.player.alive) {
-      endGame(world.player.mass, world.player.kills, rankBefore);
+    // Se mira el estado, no la transición. Atrapar el cambio exacto en un cuadro
+    // funciona hasta que algo mata al jugador fuera de este bucle, y entonces la
+    // partida se queda colgada sin pantalla de fin.
+    if (state === PLAYING && !world.player.alive) {
+      endGame(world.player.mass, world.player.kills, lastAliveRank);
     }
   }
 
