@@ -88,8 +88,9 @@ y 0.6 ms de simulación por cuadro, sobre un presupuesto de 16.7 ms.
 - `THEME.glow` en `config.js` cambia el aspecto: 0 es plano, 1 devuelve el look neón oscuro.
 - Agregar un animal es agregar un objeto a `SKINS` en `skins.js`. El dibujo lo
   interpreta solo, y la miniatura del menú sale de las mismas rutinas que el juego.
-- No hay archivos de música: `audio.js` sintetiza la progresión con osciladores.
+- No hay archivos de audio: `audio.js` sintetiza música y efectos con osciladores.
   Un MP3 decente pesaría más que todo el juego junto.
+- La melodía está escrita nota por nota en `BARS`, y el volumen en `MUSIC_LEVEL`.
 - `window.__nagi` expone el mundo, el render y la cámara para depurar desde la consola.
 - El service worker cachea agresivamente. Durante el desarrollo, sírvelo con
   `Cache-Control: no-store` o desregístralo, o no verás tus cambios.

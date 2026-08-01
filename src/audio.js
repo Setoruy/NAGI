@@ -1,13 +1,12 @@
 /**
- * Música de fondo, sintetizada en vivo.
+ * Música y efectos, sintetizados en vivo.
  *
- * No hay archivo de audio: un MP3 decente son cientos de kilobytes, más que
- * todo el juego junto, y este proyecto se sostiene sobre cargar rápido. En vez
- * de eso, unos osciladores tocan una progresión lenta que no se repite igual
- * dos veces, porque el arpegio elige notas al azar dentro del acorde.
+ * No hay archivo de audio: un MP3 decente son cientos de kilobytes, más que todo
+ * el juego junto, y este proyecto se sostiene sobre cargar rápido. Aquí unos
+ * osciladores tocan una melodía escrita nota por nota.
  *
- * Se construye recién con el primer gesto del jugador: los navegadores no dejan
- * sonar nada antes, y con razón.
+ * Todo se construye recién con el primer gesto del jugador: los navegadores no
+ * dejan sonar nada antes, y con razón.
  */
 
 const midiToFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -181,18 +180,43 @@ export class Sfx {
   }
 }
 
-// La menor, lento y sin tensión. La música de un juego que dura horas tiene que
-// poder ignorarse: cualquier melodía con carácter cansa a la tercera vuelta.
-const PROGRESSION = [
-  { bass: 45, chord: [57, 60, 64, 67], arp: [69, 72, 76, 79, 84] }, // Am7
-  { bass: 41, chord: [53, 57, 60, 64], arp: [65, 69, 72, 76, 81] }, // Fmaj7
-  { bass: 48, chord: [55, 60, 64, 67], arp: [67, 72, 76, 79, 84] }, // Cmaj7
-  { bass: 43, chord: [55, 59, 62, 67], arp: [67, 71, 74, 79, 83] }, // G6
+/**
+ * Do mayor, con una melodía de verdad.
+ *
+ * La primera versión era La menor y sonaba triste. El cambio no es solo de tono:
+ * antes el arpegio elegía notas al azar dentro del acorde, y algo aleatorio nunca
+ * se te queda. Lo pegadizo es un motivo que se reconoce y vuelve.
+ *
+ * Son ocho compases: cuatro con la frase y cuatro con su respuesta, más aguda.
+ * La misma figura se transporta a cada acorde, que es el truco más viejo para que
+ * una melodía se cante sola.
+ *
+ * Aun así tiene que poder ignorarse: alguien va a tener esto sonando media hora.
+ * Por eso la melodía va suave frente al colchón, y hay silencios en cada compás.
+ */
+
+const BPM = 112;
+const BEAT = 60 / BPM;
+const STEP = BEAT / 2; // corcheas
+const STEPS_PER_BAR = 8;
+const LOOKAHEAD = 0.4;
+
+// null = silencio. Sin ellos la melodía atropella y cansa a la segunda vuelta.
+const BARS = [
+  { bass: 48, chord: [64, 67, 72], melody: [76, 79, 84, null, 79, null, 76, null] }, // Do
+  { bass: 43, chord: [62, 67, 71], melody: [74, 79, 83, null, 79, null, 74, null] }, // Sol
+  { bass: 45, chord: [64, 69, 72], melody: [72, 76, 81, null, 76, null, 72, null] }, // Lam
+  { bass: 41, chord: [65, 69, 72], melody: [69, 72, 77, null, 72, null, 74, null] }, // Fa
+  { bass: 48, chord: [64, 67, 72], melody: [76, 79, 84, 88, 84, null, 79, null] },   // Do, la respuesta
+  { bass: 43, chord: [62, 67, 71], melody: [83, 79, 74, null, 79, 83, null, 86] },   // Sol
+  { bass: 45, chord: [64, 69, 72], melody: [81, 76, 72, null, 76, 81, null, 84] },   // Lam
+  { bass: 41, chord: [65, 69, 72], melody: [77, 74, 72, null, 74, 77, 79, null] },   // Fa
 ];
 
-const CHORD_SECONDS = 6;
-const ARP_SECONDS = 0.75;
-const LOOKAHEAD = 0.5;
+const BAR_SECONDS = STEPS_PER_BAR * STEP;
+
+// Volumen de la música. Si molesta, este es el número a bajar y no hay otro.
+const MUSIC_LEVEL = 0.72;
 
 export class Music {
   constructor() {
@@ -201,9 +225,9 @@ export class Music {
     this.enabled = true;
     this.running = false;
     this.timer = null;
-    this.chordIndex = 0;
-    this.nextChordAt = 0;
-    this.nextArpAt = 0;
+    this.step = 0;
+    this.nextStepAt = 0;
+    this.tickNoise = null;
   }
 
   /** Debe llamarse desde un gesto del usuario (clic, toque o tecla). */
@@ -217,10 +241,12 @@ export class Music {
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.0001;
 
-      // Techo suave: sin esto, un arpegio que cae encima del pad puede saturar.
+      // Techo suave: sin esto, la melodía cayendo encima del colchón satura.
+      // El umbral es alto a propósito — solo debe actuar en los picos, no
+      // aplastar la pieza entera y dejarla sin relieve.
       const limiter = this.ctx.createDynamicsCompressor();
-      limiter.threshold.value = -12;
-      limiter.ratio.value = 6;
+      limiter.threshold.value = -8;
+      limiter.ratio.value = 4;
 
       this.master.connect(limiter);
       limiter.connect(this.ctx.destination);
@@ -232,11 +258,12 @@ export class Music {
     const now = this.ctx.currentTime;
     this.master.gain.cancelScheduledValues(now);
     this.master.gain.setValueAtTime(Math.max(0.0001, this.master.gain.value), now);
-    this.master.gain.exponentialRampToValueAtTime(0.5, now + 2.5);
+    this.master.gain.exponentialRampToValueAtTime(MUSIC_LEVEL, now + 1.6);
 
-    this.nextChordAt = now + 0.1;
-    this.nextArpAt = now + 1.2;
-    this.timer = setInterval(() => this._schedule(), 120);
+    // Arranca al principio de la frase: entrar por la mitad suena a error.
+    this.step = 0;
+    this.nextStepAt = now + 0.12;
+    this.timer = setInterval(() => this._schedule(), 90);
     this._schedule();
   }
 
@@ -249,7 +276,7 @@ export class Music {
     const now = this.ctx.currentTime;
     this.master.gain.cancelScheduledValues(now);
     this.master.gain.setValueAtTime(Math.max(0.0001, this.master.gain.value), now);
-    this.master.gain.exponentialRampToValueAtTime(0.0001, now + 0.8);
+    this.master.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
   }
 
   setEnabled(on) {
@@ -268,53 +295,58 @@ export class Music {
   }
 
   /**
-   * Programa por adelantado todo lo que empieza en el próximo medio segundo.
+   * Programa por adelantado todo lo que empieza en los próximos 400 ms.
    *
-   * El reloj de JavaScript no sirve para música: un setInterval se desvía y se
-   * oye. Se usa el reloj del audio, que es exacto, y este bucle solo corre por
-   * delante dejando eventos agendados.
+   * El reloj de JavaScript no sirve para música: un setInterval se desvía y con
+   * una melodía rítmica eso se oye como si el tema cojeara. Se usa el reloj del
+   * audio, que es exacto, y este bucle solo corre por delante dejando eventos
+   * agendados.
    */
   _schedule() {
     if (!this.running) return;
     const now = this.ctx.currentTime;
 
-    while (this.nextChordAt < now + LOOKAHEAD) {
-      const step = PROGRESSION[this.chordIndex % PROGRESSION.length];
-      this._playPad(step, this.nextChordAt);
-      this._playBass(step, this.nextChordAt);
-      this.chordIndex++;
-      this.nextChordAt += CHORD_SECONDS;
-    }
+    while (this.nextStepAt < now + LOOKAHEAD) {
+      const bar = BARS[Math.floor(this.step / STEPS_PER_BAR) % BARS.length];
+      const s = this.step % STEPS_PER_BAR;
+      const at = this.nextStepAt;
 
-    while (this.nextArpAt < now + LOOKAHEAD) {
-      // No en todos los tiempos: los silencios son lo que la vuelve ambiente
-      // en vez de una melodía que exige atención.
-      if (Math.random() < 0.55) {
-        const step = PROGRESSION[(this.chordIndex + 3) % PROGRESSION.length];
-        const note = step.arp[Math.floor(Math.random() * step.arp.length)];
-        this._playPluck(midiToFreq(note), this.nextArpAt);
+      if (s === 0) {
+        this._playPad(bar.chord, at);
+        this._playBass(bar.bass, at, 0.075);
       }
-      this.nextArpAt += ARP_SECONDS;
+      // La quinta a mitad de compás: es lo que le da rebote en vez de peso muerto.
+      if (s === 4) this._playBass(bar.bass + 7, at, 0.055);
+
+      // Contratiempo muy suave. No es una batería: es lo mínimo para que el
+      // tema camine en vez de flotar.
+      if (s === 2 || s === 6) this._playTick(at);
+
+      const note = bar.melody[s];
+      if (note !== null && note !== undefined) this._playLead(note, at);
+
+      this.step++;
+      this.nextStepAt += STEP;
     }
   }
 
-  _playPad(step, at) {
-    const dur = CHORD_SECONDS + 1.5;
+  _playPad(chord, at) {
+    const dur = BAR_SECONDS + 0.5;
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 900;
+    filter.frequency.value = 1400;
     filter.connect(this.master);
 
-    for (const note of step.chord) {
+    for (const note of chord) {
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(0.0001, at);
-      gain.gain.exponentialRampToValueAtTime(0.055, at + 2);
+      gain.gain.exponentialRampToValueAtTime(0.038, at + 0.25);
       gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
       gain.connect(filter);
 
-      // Dos osciladores levemente desafinados por nota: un tono puro suena a
-      // pitido de electrodoméstico, y el batido entre ambos lo vuelve cálido.
-      for (const cents of [-4, 4]) {
+      // Dos osciladores levemente desafinados: un tono puro suena a pitido de
+      // electrodoméstico, y el batido entre ambos lo vuelve cálido.
+      for (const cents of [-5, 5]) {
         const osc = this.ctx.createOscillator();
         osc.type = 'triangle';
         osc.frequency.value = midiToFreq(note);
@@ -326,42 +358,96 @@ export class Music {
     }
   }
 
-  _playBass(step, at) {
-    const dur = CHORD_SECONDS + 0.5;
+  /** La melodía. Ataque corto y brillo que se apaga: suena a campanita, no a órgano. */
+  _playLead(note, at) {
+    const dur = 0.65;
+    const freq = midiToFreq(note);
+
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(0.07, at + 1);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-    gain.connect(this.master);
-
-    const osc = this.ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.value = midiToFreq(step.bass);
-    osc.connect(gain);
-    osc.start(at);
-    osc.stop(at + dur + 0.1);
-  }
-
-  _playPluck(freq, at) {
-    const dur = 1.6;
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(0.05, at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.085, at + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(2600, at);
-    filter.frequency.exponentialRampToValueAtTime(700, at + dur);
+    filter.frequency.setValueAtTime(4200, at);
+    filter.frequency.exponentialRampToValueAtTime(1200, at + dur);
 
     gain.connect(filter);
     filter.connect(this.master);
 
     const osc = this.ctx.createOscillator();
-    osc.type = 'sine';
+    osc.type = 'triangle';
     osc.frequency.value = freq;
     osc.connect(gain);
     osc.start(at);
-    osc.stop(at + dur + 0.1);
+    osc.stop(at + dur + 0.05);
+
+    // Una octava arriba, muy floja: le da el brillo que hace que se distinga
+    // del colchón sin tener que subirle el volumen.
+    const shimmerGain = this.ctx.createGain();
+    shimmerGain.gain.setValueAtTime(0.0001, at);
+    shimmerGain.gain.exponentialRampToValueAtTime(0.022, at + 0.01);
+    shimmerGain.gain.exponentialRampToValueAtTime(0.0001, at + dur * 0.55);
+    shimmerGain.connect(this.master);
+
+    const shimmer = this.ctx.createOscillator();
+    shimmer.type = 'sine';
+    shimmer.frequency.value = freq * 2;
+    shimmer.connect(shimmerGain);
+    shimmer.start(at);
+    shimmer.stop(at + dur);
+  }
+
+  _playBass(note, at, level) {
+    const dur = 0.55;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(level, at + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 420;
+
+    gain.connect(filter);
+    filter.connect(this.master);
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.value = midiToFreq(note);
+    osc.connect(gain);
+    osc.start(at);
+    osc.stop(at + dur + 0.05);
+  }
+
+  _playTick(at) {
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._tickBuffer();
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 5200;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.02, at + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.07);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    src.start(at);
+    src.stop(at + 0.09);
+  }
+
+  _tickBuffer() {
+    if (this.tickNoise !== null) return this.tickNoise;
+    const len = Math.floor(this.ctx.sampleRate * 0.09);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    this.tickNoise = buf;
+    return buf;
   }
 }

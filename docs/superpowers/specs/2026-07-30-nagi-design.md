@@ -172,9 +172,19 @@ Todo sintetizado en vivo con osciladores, sin ningún archivo de audio. Un MP3 d
 son cientos de kilobytes —más que todo el juego junto— y este proyecto se sostiene
 sobre cargar rápido.
 
-Una progresión lenta en La menor, con pad, bajo y un arpegio que elige notas al
-azar dentro del acorde, así que nunca se repite igual. Deliberadamente sin
-carácter: la música de un juego que dura horas tiene que poder ignorarse.
+**Música.** Do mayor, 112 BPM, con una melodía escrita nota por nota.
+
+La primera versión era La menor con un arpegio aleatorio, y sonaba triste. El
+arreglo no fue solo cambiar de tono: algo aleatorio no se te queda nunca. Lo
+pegadizo es un motivo que se reconoce y vuelve, así que ahora hay una frase de
+cuatro compases y su respuesta más aguda, con la misma figura transportada a cada
+acorde — el truco más viejo para que una melodía se cante sola.
+
+Aun así tiene que poder ignorarse: alguien va a tener esto sonando media hora.
+Por eso la melodía va suave frente al colchón, hay silencios en cada compás, y el
+contratiempo es un tic apenas audible en vez de una batería.
+
+El volumen vive en una sola constante, `MUSIC_LEVEL`.
 
 Se construye recién con el primer gesto del jugador, porque los navegadores no
 dejan sonar nada antes. Se calla sola en segundo plano, y el botón de silencio
@@ -233,11 +243,16 @@ Todo lo de abajo se midió, no se estimó.
   (27–35), masa pico 774 (632–994), y cero muertes contra el borde en las cinco.
 - **Prioridad por el botín:** en 40 ensayos con botín a un lado y *más* granos al
   otro a la misma distancia, el bot eligió el botín 40 veces.
-- **Sonido:** medido con un analizador intercalado en el bus, no dando por hecho
-  que crear nodos equivale a sonar. Silencio 0.0000; comer 0.1002; matar 0.1896;
-  morir 0.2719. El limitador colapsa 200 intentos simultáneos de comer en 1
-  sonido. Los tres efectos se dispararon por el bucle real del juego, no llamados
-  a mano.
+- **Efectos:** medidos con un analizador intercalado en el bus, no dando por
+  hecho que crear nodos equivale a sonar. Silencio 0.0000; comer 0.1002; matar
+  0.1896; morir 0.2719. El limitador colapsa 200 intentos simultáneos de comer en
+  1 sonido. Los tres se dispararon por el bucle real del juego, no a mano.
+- **Música:** renderizada a un contexto offline y analizada por contenido, para
+  comprobar *qué* suena y no solo que suene. El 83.9% de la energía cae en la
+  escala de Do mayor, y sus siete grados ocupan los siete primeros puestos: es
+  objetivamente una pieza mayor. El intervalo mediano entre ataques es de 0.54 s,
+  que es exactamente el tiempo a 112 BPM, así que tiene pulso y no es un colchón
+  plano. En tiempo real: pico −18 dBFS, sin saturar.
 
 ## Cómo se llegó a esos bots
 
