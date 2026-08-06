@@ -25,10 +25,12 @@ export class Joystick {
       if (this.pointerId !== null) return;
       e.preventDefault();
       this.pointerId = e.pointerId;
-      // Sin capturar el puntero, arrastrar fuera del aro pierde el dedo y el
-      // stick se queda clavado donde estaba. Si la captura falla se sigue: es
-      // una comodidad, no un requisito, y sin la guarda un fallo aquí dejaría
-      // el gesto entero con la geometría sin medir.
+      // Sin capturar el puntero, arrastrar fuera del aro deja de mandarle
+      // `pointermove` a este elemento (el dedo pasa a estar sobre otra cosa) y
+      // el stick deja de seguirlo hasta soltar. El release no depende de esto:
+      // `pointerup`/`pointercancel` están colgados de `window`, no del aro, así
+      // que un fallo aquí no puede dejar el gesto atascado, solo deja de seguir
+      // el arrastre una vez que sale del aro.
       try {
         this.root.setPointerCapture(e.pointerId);
       } catch (_) {
@@ -50,10 +52,26 @@ export class Joystick {
       this._release();
     };
 
+    // El gesto normal arrastra el dedo fuera del aro antes de soltar. Sin
+    // captura de puntero (ver el try/catch de arriba) ese `pointerup` no
+    // llegaría nunca a `this.root`: el dedo ya está sobre otro elemento. Colgar
+    // el release de `window` en cambio hace que suelte pase lo que pase con la
+    // captura; el guardia de `pointerId` de arriba ya filtra los punteros que
+    // no son este.
     this.root.addEventListener('pointerdown', this._onDown, opts);
     this.root.addEventListener('pointermove', this._onMove, opts);
-    this.root.addEventListener('pointerup', this._onUp);
-    this.root.addEventListener('pointercancel', this._onUp);
+    window.addEventListener('pointerup', this._onUp);
+    window.addEventListener('pointercancel', this._onUp);
+  }
+
+  /** Nadie la llama todavía —el widget vive tanto como la partida—, pero está
+   *  para cuando algo necesite desmontarlo sin dejar listeners de `window`
+   *  colgados para siempre. */
+  destroy() {
+    this.root.removeEventListener('pointerdown', this._onDown);
+    this.root.removeEventListener('pointermove', this._onMove);
+    window.removeEventListener('pointerup', this._onUp);
+    window.removeEventListener('pointercancel', this._onUp);
   }
 
   /**

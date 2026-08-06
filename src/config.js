@@ -103,6 +103,9 @@ export const CAMERA = {
 // Esquemas de control táctil. Estos números se sienten, no se calculan: si girar
 // cuesta demasiado o se pasa de vueltas, es aquí donde se toca.
 export const CONTROLS = {
+  // Con el puntero encima de la cabeza el ángulo salta de un lado a otro y la
+  // serpiente tiembla. Píxeles de pantalla. Se usa en Seguir y en Flecha.
+  pointerDeadzone: 20,
   // Cuántos píxeles se mueve el puntero de Flecha por píxel de dedo. Por encima
   // de 1 se gira sin arrastrar media pantalla.
   arrowSensitivity: 1.5,

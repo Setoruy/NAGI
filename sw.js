@@ -59,6 +59,19 @@ self.addEventListener('fetch', (e) => {
         caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
         return res;
       })
-      .catch(() => caches.match(e.request).then((hit) => hit || caches.match('./index.html')))
+      .catch(() =>
+        caches.match(e.request).then((hit) => {
+          if (hit) return hit;
+          // El respaldo a index.html solo tiene sentido para navegación (abrir
+          // la página). Devolverlo también para un módulo o script que falló y
+          // no está en caché sirve HTML con content-type text/html donde el
+          // navegador esperaba JS: revienta el grafo de módulos entero y deja
+          // una pantalla en blanco sin ningún aviso. Con conectividad parcial
+          // —index.html y main.js nuevos llegan, un módulo nuevo se cae y no
+          // estaba en la caché vieja— es exactamente el caso que se cuela.
+          if (e.request.mode === 'navigate') return caches.match('./index.html');
+          return undefined;
+        })
+      )
   );
 });

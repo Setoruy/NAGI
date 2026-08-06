@@ -116,16 +116,7 @@ export class Input {
           // sin que el dedo se entere. Si el dedo calculara su próximo delta
           // contra esa posición ajena, pegaría el mismo salto que este archivo
           // ya corrigió para el caso mouse-tras-dedo, solo que al revés.
-          if (!this._dragSeeded || this._dragPointerType !== e.pointerType) {
-            this._dragX = e.clientX;
-            this._dragY = e.clientY;
-            this._dragSeeded = true;
-            this._dragPointerType = e.pointerType;
-          } else {
-            this.nudgeAim(e.clientX - this._dragX, e.clientY - this._dragY);
-            this._dragX = e.clientX;
-            this._dragY = e.clientY;
-          }
+          this._seedOrNudge(e);
           this.pointerX = e.clientX;
           this.pointerY = e.clientY;
           this.hasPointer = true;
@@ -143,16 +134,7 @@ export class Input {
         // leer el primer movimiento del mouse como delta contra la última
         // posición del dedo sería el mismo salto, solo que entre dispositivos
         // en vez de entre eventos del mismo dispositivo.
-        if (!this._dragSeeded || this._dragPointerType !== e.pointerType) {
-          this._dragX = e.clientX;
-          this._dragY = e.clientY;
-          this._dragSeeded = true;
-          this._dragPointerType = e.pointerType;
-        } else {
-          this.nudgeAim(e.clientX - this._dragX, e.clientY - this._dragY);
-          this._dragX = e.clientX;
-          this._dragY = e.clientY;
-        }
+        this._seedOrNudge(e);
         this.pointerX = e.clientX;
         this.pointerY = e.clientY;
         this.hasPointer = true;
@@ -176,7 +158,7 @@ export class Input {
             this._dragX = p.x;
             this._dragY = p.y;
             this._dragSeeded = true;
-            this._dragPointerType = 'touch';
+            this._dragPointerType = e.pointerType;
           }
         }
       } else if (e.button === 0) {
@@ -287,6 +269,32 @@ export class Input {
     this._aimY = p.y;
   }
 
+  /**
+   * Siembra el origen de arrastre (`_dragX/_dragY`) o, si ya había uno del
+   * mismo tipo de puntero, lo usa para mandar el delta a `nudgeAim` y avanza
+   * el origen a la posición actual.
+   *
+   * Sin origen sembrado, o con uno de OTRO tipo de puntero (equipo híbrido:
+   * mouse y dedo turnándose sin que el que entra haya pasado por
+   * `pointerdown`), el primer evento sería delta contra una posición que
+   * nunca fue real y el puntero de Flecha pegaría un salto. Este método es el
+   * mismo para la rama táctil y la de mouse a propósito: las dos llamantes
+   * tienen su propio comentario explicando POR QUÉ hace falta el guardia en
+   * su caso; esto es el CÓMO, una sola vez.
+   */
+  _seedOrNudge(e) {
+    if (!this._dragSeeded || this._dragPointerType !== e.pointerType) {
+      this._dragX = e.clientX;
+      this._dragY = e.clientY;
+      this._dragSeeded = true;
+      this._dragPointerType = e.pointerType;
+    } else {
+      this.nudgeAim(e.clientX - this._dragX, e.clientY - this._dragY);
+      this._dragX = e.clientX;
+      this._dragY = e.clientY;
+    }
+  }
+
   setButtonBoost(down) {
     this.buttonBoost = down;
   }
@@ -327,13 +335,21 @@ export class Input {
         this._aimY = headScreenY + Math.sin(this.lastAngle) * CONTROLS.arrowSeedDistance;
         this._aimSeeded = true;
       }
-      const a = vectorAngle(this._aimX - headScreenX, this._aimY - headScreenY, DEADZONE);
+      const a = vectorAngle(
+        this._aimX - headScreenX,
+        this._aimY - headScreenY,
+        CONTROLS.pointerDeadzone
+      );
       if (a !== null) this.lastAngle = a;
       return this.lastAngle;
     }
 
     if (this.hasPointer) {
-      const a = vectorAngle(this.pointerX - headScreenX, this.pointerY - headScreenY, DEADZONE);
+      const a = vectorAngle(
+        this.pointerX - headScreenX,
+        this.pointerY - headScreenY,
+        CONTROLS.pointerDeadzone
+      );
       if (a !== null) this.lastAngle = a;
     }
 
@@ -361,10 +377,6 @@ function isTyping(target) {
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable === true;
 }
-
-// Con el puntero encima de la cabeza el ángulo salta de un lado a otro y la
-// serpiente tiembla. Píxeles de pantalla.
-const DEADZONE = 20;
 
 const DIRECTION_KEYS = {
   ArrowUp: [0, -1],
