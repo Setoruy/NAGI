@@ -199,6 +199,9 @@ html, body {
   border: 1.5px solid rgba(60, 95, 150, 0.28);
   background: rgba(255, 255, 255, 0.42);
   touch-action: none;
+  /* #ui es click-through por defecto y solo button/input se reactivan; sin
+     esto el aro deja pasar el dedo al canvas y el toque cuenta como boost. */
+  pointer-events: auto;
   transition: background 0.12s;
 }
 
