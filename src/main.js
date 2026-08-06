@@ -420,6 +420,12 @@ function enterPlaying() {
   state = PLAYING;
   el.menu.hidden = true;
   el.over.hidden = true;
+  // El gear abre la pantalla de controles tanto sobre el menú como sobre la
+  // de fin de partida (ver syncControlWidgets), y en línea entrar a jugar
+  // puede llegar mientras sigue abierta (se tocó el gear esperando al
+  // servidor). Sin cerrarla aquí, `.screen` sigue clickeable por encima del
+  // canvas y el jugador queda vivo detrás de un modal.
+  el.controls.hidden = true;
   el.hud.hidden = false;
   syncControlWidgets();
   lastTime = performance.now();
@@ -447,6 +453,11 @@ function goToMenu() {
   state = MENU;
   el.menu.hidden = false;
   el.over.hidden = true;
+  // Mismo motivo que en enterPlaying(): backToMenuFromNet puede llamar a esto
+  // mientras el jugador tiene la pantalla de controles abierta (se desconectó
+  // el servidor con el gear a la vista), y sin cerrarla el menú queda debajo
+  // de un modal.
+  el.controls.hidden = true;
   el.hud.hidden = true;
   syncControlWidgets();
   el.menuBest.textContent = formatScore(getSave().best || 0);
