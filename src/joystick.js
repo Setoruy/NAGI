@@ -26,8 +26,14 @@ export class Joystick {
       e.preventDefault();
       this.pointerId = e.pointerId;
       // Sin capturar el puntero, arrastrar fuera del aro pierde el dedo y el
-      // stick se queda clavado donde estaba.
-      this.root.setPointerCapture(e.pointerId);
+      // stick se queda clavado donde estaba. Si la captura falla se sigue: es
+      // una comodidad, no un requisito, y sin la guarda un fallo aquí dejaría
+      // el gesto entero con la geometría sin medir.
+      try {
+        this.root.setPointerCapture(e.pointerId);
+      } catch (_) {
+        /* se arrastra sin captura */
+      }
       this.root.classList.add('is-active');
       this._measure();
       this._move(e);
