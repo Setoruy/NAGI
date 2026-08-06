@@ -50,7 +50,7 @@ export class Renderer {
     this._vignette = g;
   }
 
-  draw(world, camera) {
+  draw(world, camera, aim = null) {
     const ctx = this.ctx;
     const W = this.width;
     const H = this.height;
@@ -77,6 +77,7 @@ export class Renderer {
     this._drawBorder(ctx, camera);
     this._drawFood(ctx, world, view);
     this._drawSnakes(ctx, world, view);
+    if (aim !== null) this._drawAim(ctx, aim, camera);
     this._drawNames(ctx, world, camera, view);
 
     ctx.restore();
@@ -202,6 +203,37 @@ export class Renderer {
       // Y lo que va delante: hocico, ojos, bigotes.
       this._drawHeadFront(ctx, s, decor);
     }
+  }
+
+  /**
+   * La flecha del esquema "Flecha". Solo se dibuja la tuya: la de los demás no
+   * aporta nada y llenaría la pantalla.
+   *
+   * Todo va dividido por la escala de la cámara para que se vea del mismo tamaño
+   * estés grande o chico — igual que los nombres.
+   */
+  _drawAim(ctx, aim, camera) {
+    const k = 1 / camera.scale;
+    const dist = aim.radius + 22 * k;
+    const x = aim.x + Math.cos(aim.angle) * dist;
+    const y = aim.y + Math.sin(aim.angle) * dist;
+    const size = 12 * k;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(aim.angle);
+    ctx.beginPath();
+    ctx.moveTo(size, 0);
+    ctx.lineTo(-size * 0.7, size * 0.72);
+    ctx.lineTo(-size * 0.3, 0);
+    ctx.lineTo(-size * 0.7, -size * 0.72);
+    ctx.closePath();
+    ctx.fillStyle = THEME.aimFill;
+    ctx.fill();
+    ctx.lineWidth = 2.2 * k;
+    ctx.strokeStyle = THEME.aimEdge;
+    ctx.stroke();
+    ctx.restore();
   }
 
   /**

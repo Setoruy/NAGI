@@ -133,6 +133,8 @@ export const THEME = {
   rimDarken: 0.26, // borde oscuro: sobre fondo claro, sin él los cuerpos se funden
   nameColor: 'rgba(26, 40, 68, 0.9)',
   nameHalo: 'rgba(255, 255, 255, 0.92)',
+  aimFill: 'rgba(255, 255, 255, 0.94)',
+  aimEdge: 'rgba(26, 40, 68, 0.55)',
   minimapFill: 'rgba(255, 255, 255, 0.74)',
   minimapEdge: 'rgba(60, 95, 150, 0.36)',
 };

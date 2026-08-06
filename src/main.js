@@ -460,7 +460,7 @@ function frame(now) {
       : world.leaderboard[0] || { x: 0, y: 0, radius: 12 };
 
   camera.follow(focus, paused ? 0 : dt, renderer.height, isTouchDevice());
-  renderer.draw(world, camera);
+  renderer.draw(world, camera, aimMarker(player));
 
   if (state === PLAYING) hud.update(world, dt);
 }
@@ -579,6 +579,13 @@ function aimPlayer(player) {
   );
   player.targetAngle = input.sampleAngle(head.x, head.y);
   player.wantsBoost = input.boosting;
+}
+
+/** La flecha solo tiene sentido en su esquema, con tu serpiente viva y jugando. */
+function aimMarker(player) {
+  if (controlScheme !== SCHEME.ARROW) return null;
+  if (state !== PLAYING || !player || !player.alive) return null;
+  return { x: player.x, y: player.y, radius: player.radius, angle: player.targetAngle };
 }
 
 function updateOnlineCounters() {
