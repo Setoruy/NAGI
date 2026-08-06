@@ -671,13 +671,27 @@ check('flecha: el puntero nace delante de la cabeza', (() => {
 })());
 
 check('flecha: arrastrar el dedo gira el rumbo', (() => {
-  const i = new Input(fakeTarget);
-  i.setScheme(SCHEME.ARROW);
-  i.reset(0);
-  const antes = i.sampleAngle(500, 300);   // siembra el puntero a la derecha
-  i.nudgeAim(0, 60);                       // el dedo baja
-  const despues = i.sampleAngle(500, 300);
-  return near(antes, 0, 1e-9) && despues > 0.2;
+  // nudgeAim recorta el puntero virtual contra window.innerWidth/innerHeight, así
+  // que una prueba de matemática de ángulos no puede depender de qué tan grande
+  // sea la ventana que ejecuta los tests. Se fija un tamaño amplio a propósito
+  // (ninguna dimensión real usada aquí se acerca al margen de recorte) y se
+  // restaura al terminar para no afectar otras pruebas.
+  const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+  const altoOriginal = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+  try {
+    const i = new Input(fakeTarget);
+    i.setScheme(SCHEME.ARROW);
+    i.reset(0);
+    const antes = i.sampleAngle(500, 300);   // siembra el puntero a la derecha
+    i.nudgeAim(0, 60);                       // el dedo baja
+    const despues = i.sampleAngle(500, 300);
+    return near(antes, 0, 1e-9) && despues > 0.2;
+  } finally {
+    Object.defineProperty(window, 'innerWidth', anchoOriginal);
+    Object.defineProperty(window, 'innerHeight', altoOriginal);
+  }
 })());
 
 check('flecha: sin sembrar, el arrastre no mueve nada', (() => {
