@@ -730,6 +730,115 @@ check('el teclado gana sobre cualquier esquema', (() => {
   return near(i.sampleAngle(500, 300), 0, 1e-9);
 })());
 
+// `_onPointerDown`/`_onPointerMove`/`_onPointerUp` nunca se probaron disparando
+// eventos de verdad: todo lo de arriba manipula el estado de `Input` a mano.
+// Para probar los manejadores tal cual, hacen falta eventos de puntero, pero
+// `Input` cuelga pointerdown/contextmenu del target que se le pasa y
+// pointermove/pointerup/pointercancel siempre de `window`, sin importar el
+// target. Disparar un evento real en `window` despertaría también a cada
+// `Input` de los checks de arriba: ninguno llama a `destroy()`, así que todos
+// dejan un listener real colgado de `window` para siempre. En vez de arriesgar
+// esa interferencia (o dejar más listeners colgando), se intercepta
+// `window.addEventListener` solo mientras se construye el `Input` de la
+// prueba, se capturan las funciones que `_bind()` intenta registrar, y se
+// restaura `window` de inmediato. Los checks de abajo llaman a esas funciones
+// directamente, como si fueran el evento, sin tocar el DOM real ni ningún
+// otro `Input` vivo.
+function makeCapturingInput() {
+  const handlers = {};
+  const target = {
+    addEventListener(type, fn) {
+      handlers[type] = fn;
+    },
+    removeEventListener() {},
+  };
+  const realAdd = window.addEventListener;
+  window.addEventListener = (type, fn) => {
+    handlers[type] = fn;
+  };
+  let input;
+  try {
+    input = new Input(target);
+  } finally {
+    window.addEventListener = realAdd;
+  }
+  return { input, handlers };
+}
+
+check('flecha: el primer pointermove sin pointerdown siembra el origen, no mueve de golpe', (() => {
+  // nudgeAim recorta contra window.innerWidth/innerHeight (ver el check de
+  // arriba "arrastrar el dedo gira el rumbo" para la misma razón).
+  const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+  const altoOriginal = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+  try {
+    const { input: i, handlers } = makeCapturingInput();
+    i.setScheme(SCHEME.ARROW);
+    i.reset(0);
+    // El loop del juego llama sampleAngle en cada cuadro, venga o no venga un
+    // evento de puntero: esto siembra el puntero virtual delante de la cabeza
+    // ANTES de que el mouse se haya movido ni una vez.
+    const antes = i.sampleAngle(500, 300);
+
+    // Primer pointermove real de la partida, sin pointerdown previo: así es
+    // como llega el mouse siempre, porque el botón está reservado para
+    // acelerar. Si este evento se leyera como delta contra un origen (0,0)
+    // nunca sembrado, la posición absoluta del cursor se restaría de la nada
+    // y el puntero virtual saltaría a un lugar arbitrario.
+    handlers.pointermove({ pointerType: 'mouse', clientX: 777, clientY: 555, preventDefault() {} });
+    const despuesPrimerMove = i.sampleAngle(500, 300);
+
+    // Segundo movimiento, chico: ahora sí hay un origen real, así que esto
+    // debe leerse como delta y girar un poco, no de golpe.
+    handlers.pointermove({ pointerType: 'mouse', clientX: 782, clientY: 560, preventDefault() {} });
+    const despuesSegundoMove = i.sampleAngle(500, 300);
+
+    const saltoEnPrimerMove = Math.abs(angleDelta(despuesPrimerMove, antes));
+    const giroChico = Math.abs(angleDelta(despuesSegundoMove, despuesPrimerMove));
+    return saltoEnPrimerMove < 1e-9 && giroChico > 0 && giroChico < 0.2;
+  } finally {
+    Object.defineProperty(window, 'innerWidth', anchoOriginal);
+    Object.defineProperty(window, 'innerHeight', altoOriginal);
+  }
+})());
+
+check('flecha: el relevo entre dedos no pega un salto', (() => {
+  const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+  const altoOriginal = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+  try {
+    const { input: i, handlers } = makeCapturingInput();
+    i.setScheme(SCHEME.ARROW);
+    i.reset(0);
+    const antes = i.sampleAngle(500, 300);
+
+    // Dos dedos apoyados: el primero dirige, el segundo solo acelera.
+    handlers.pointerdown({ pointerType: 'touch', pointerId: 1, clientX: 300, clientY: 300, preventDefault() {} });
+    handlers.pointerdown({ pointerType: 'touch', pointerId: 2, clientX: 320, clientY: 320, preventDefault() {} });
+
+    // Se levanta el dedo que dirigía: el que queda toma el mando desde SU
+    // propia posición (la del handoff en _onPointerUp), no desde el origen
+    // del que se fue. Esto ya funcionaba bien antes de este fix y debe seguir
+    // así: sirve de guardia contra que la corrección del bug de arriba lo
+    // rompa por accidente.
+    handlers.pointerup({ pointerType: 'touch', pointerId: 1 });
+    const despuesRelevo = i.sampleAngle(500, 300);
+
+    // Movimiento chico del dedo que ahora manda.
+    handlers.pointermove({ pointerType: 'touch', pointerId: 2, clientX: 325, clientY: 325 });
+    const despuesMovida = i.sampleAngle(500, 300);
+
+    const saltoEnRelevo = Math.abs(angleDelta(despuesRelevo, antes));
+    const giroChico = Math.abs(angleDelta(despuesMovida, despuesRelevo));
+    return saltoEnRelevo < 1e-9 && giroChico > 0 && giroChico < 0.2;
+  } finally {
+    Object.defineProperty(window, 'innerWidth', anchoOriginal);
+    Object.defineProperty(window, 'innerHeight', altoOriginal);
+  }
+})());
+
 // ---------------------------------------------------------------- resumen
 const sum = document.getElementById('summary');
 sum.textContent = failed === 0

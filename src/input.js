@@ -48,8 +48,15 @@ export class Input {
     this._stickActive = false;
 
     // Última posición del dedo que dirige, para sacar deltas en modo Flecha.
+    // `_dragSeeded` en false quiere decir "todavía no hay un origen real": si el
+    // primer pointermove que llega (por ejemplo el mouse entrando en hover, sin
+    // que haya pasado un pointerdown) se leyera como delta contra (0,0), la
+    // posición absoluta del cursor se restaría de la nada y el puntero de Flecha
+    // saltaría a cualquier lado. Ese primer evento se usa para sembrar, no para
+    // mover.
     this._dragX = 0;
     this._dragY = 0;
+    this._dragSeeded = false;
 
     this._bind();
   }
@@ -69,6 +76,7 @@ export class Input {
           this.hasPointer = true;
           this._dragX = e.clientX;
           this._dragY = e.clientY;
+          this._dragSeeded = true;
         }
       } else {
         if (e.button === 0) this.mouseDown = true;
@@ -77,6 +85,7 @@ export class Input {
         this.hasPointer = true;
         this._dragX = e.clientX;
         this._dragY = e.clientY;
+        this._dragSeeded = true;
       }
       e.preventDefault();
     };
@@ -97,9 +106,21 @@ export class Input {
           this.hasPointer = true;
         }
       } else {
-        this.nudgeAim(e.clientX - this._dragX, e.clientY - this._dragY);
-        this._dragX = e.clientX;
-        this._dragY = e.clientY;
+        // El mouse no pasa por pointerdown antes de moverse: acá el botón está
+        // reservado para acelerar, así que el hover normal es la forma en que
+        // siempre se dirige. Si no hay un origen sembrado todavía (por ejemplo
+        // si el esquema Flecha ya estaba activo al empezar la ronda, antes de
+        // cualquier pointerdown), este evento siembra el origen en vez de
+        // convertirse en delta contra un (0,0) que nunca fue una posición real.
+        if (!this._dragSeeded) {
+          this._dragX = e.clientX;
+          this._dragY = e.clientY;
+          this._dragSeeded = true;
+        } else {
+          this.nudgeAim(e.clientX - this._dragX, e.clientY - this._dragY);
+          this._dragX = e.clientX;
+          this._dragY = e.clientY;
+        }
         this.pointerX = e.clientX;
         this.pointerY = e.clientY;
         this.hasPointer = true;
@@ -122,6 +143,7 @@ export class Input {
             this.pointerY = p.y;
             this._dragX = p.x;
             this._dragY = p.y;
+            this._dragSeeded = true;
           }
         }
       } else if (e.button === 0) {
@@ -184,6 +206,7 @@ export class Input {
     this.buttonBoost = false;
     this.hasPointer = false;
     this._aimSeeded = false;
+    this._dragSeeded = false;
     this.clearJoystick();
   }
 
@@ -191,6 +214,10 @@ export class Input {
     if (this.scheme === scheme) return;
     this.scheme = scheme;
     this._aimSeeded = false;
+    // Igual que `_aimSeeded`: si el jugador ya tenía Flecha elegida desde antes
+    // y solo la reactiva, el `_dragX/_dragY` de la vez anterior ya no describe
+    // dónde está el dedo o el mouse ahora.
+    this._dragSeeded = false;
     this.clearJoystick();
   }
 
