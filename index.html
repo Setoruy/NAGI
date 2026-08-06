@@ -54,6 +54,13 @@
     <div id="joystick-knob"></div>
   </div>
 
+  <button id="controls-btn" aria-label="Configurar controles">
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor">
+      <circle cx="12" cy="12" r="3.4" stroke-width="2"/>
+      <path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2.6-1.5L14 2h-4l-.4 2.6a7.6 7.6 0 0 0-2.6 1.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2.6 1.5L10 22h4l.4-2.6a7.6 7.6 0 0 0 2.6-1.5l2.4 1 2-3.4z" stroke-width="1.7" stroke-linejoin="round"/>
+    </svg>
+  </button>
+
   <button id="sound-btn" aria-label="Silenciar sonido" aria-pressed="false">
     <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true">
       <path d="M4 9v6h4l5 4V5L8 9H4z"/>
@@ -142,6 +149,16 @@
     <div class="panel small">
       <h2>En pausa</h2>
       <p class="tagline">Vuelve a esta pestaña para seguir</p>
+    </div>
+  </div>
+
+  <!-- ====== Controles (solo táctil) ====== -->
+  <div id="screen-controls" class="screen" hidden>
+    <div class="panel">
+      <h2>Controles</h2>
+      <p class="tagline">Cómo diriges tu serpiente</p>
+      <div id="scheme-list" class="scheme-list" role="radiogroup" aria-label="Esquema de control"></div>
+      <button id="controls-back-btn" class="primary">Listo</button>
     </div>
   </div>
 

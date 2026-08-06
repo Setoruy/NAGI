@@ -2,7 +2,7 @@
 // visita y funcione sin conexión. Estrategia "primero la red, con respaldo en
 // caché" para que un despliegue nuevo se vea sin tener que limpiar nada.
 
-const CACHE = 'nagi-v3';
+const CACHE = 'nagi-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -22,6 +22,8 @@ const ASSETS = [
   './src/sprites.js',
   './src/render.js',
   './src/input.js',
+  './src/controls.js',
+  './src/joystick.js',
   './src/hud.js',
   './src/storage.js',
   './src/names.js',

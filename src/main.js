@@ -5,7 +5,7 @@ import { Renderer, drawSkinPreview } from './render.js';
 import { Camera } from './camera.js';
 import { Input } from './input.js';
 import { Joystick } from './joystick.js';
-import { SCHEME } from './controls.js';
+import { SCHEME, SCHEMES } from './controls.js';
 import { Hud } from './hud.js';
 import { Music, Sfx } from './audio.js';
 import { SKINS, getSkin, DEFAULT_SKIN_ID } from './skins.js';
@@ -17,6 +17,8 @@ import {
   setSkinId,
   isMuted,
   setMuted,
+  getControlScheme,
+  setControlScheme,
 } from './storage.js';
 import { formatScore } from './utils.js';
 
@@ -70,6 +72,10 @@ const el = {
   joystick: document.getElementById('joystick'),
   joystickKnob: document.getElementById('joystick-knob'),
   sound: document.getElementById('sound-btn'),
+  controlsBtn: document.getElementById('controls-btn'),
+  controls: document.getElementById('screen-controls'),
+  controlsBack: document.getElementById('controls-back-btn'),
+  schemeList: document.getElementById('scheme-list'),
   skinGrid: document.getElementById('skin-grid'),
   menuBest: document.getElementById('menu-best'),
   overScore: document.getElementById('over-score'),
@@ -111,6 +117,10 @@ function boot() {
 
   selectedSkinId = getSkin(getSkinId() || DEFAULT_SKIN_ID).id;
   buildSkinGrid();
+
+  controlScheme = getControlScheme();
+  input.setScheme(controlScheme);
+  buildSchemeList();
 
   const sound = !isMuted();
   music.enabled = sound;
@@ -191,6 +201,47 @@ function markSelectedSkin() {
   }
 }
 
+/** Arma la lista de esquemas a partir del registro, para que agregar uno sea
+ *  agregar un objeto en `controls.js` y nada más. */
+function buildSchemeList() {
+  el.schemeList.innerHTML = '';
+
+  for (const s of SCHEMES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'scheme-option';
+    btn.dataset.scheme = s.id;
+    btn.setAttribute('role', 'radio');
+
+    const name = document.createElement('strong');
+    name.textContent = s.name;
+    const hint = document.createElement('span');
+    hint.textContent = s.hint;
+
+    btn.append(name, hint);
+    btn.addEventListener('click', () => selectScheme(s.id));
+    el.schemeList.appendChild(btn);
+  }
+
+  markScheme();
+}
+
+function markScheme() {
+  for (const btn of el.schemeList.children) {
+    const on = btn.dataset.scheme === controlScheme;
+    btn.classList.toggle('is-selected', on);
+    btn.setAttribute('aria-checked', String(on));
+  }
+}
+
+function selectScheme(id) {
+  controlScheme = id;
+  setControlScheme(id);
+  input.setScheme(id);
+  markScheme();
+  syncControlWidgets();
+}
+
 /** Un solo interruptor para todo: música y efectos. */
 function toggleSound() {
   const on = !music.enabled;
@@ -205,6 +256,12 @@ function wireUi() {
   el.play.addEventListener('click', startSolo);
   el.playOnline.addEventListener('click', startOnline);
   el.sound.addEventListener('click', toggleSound);
+  el.controlsBtn.addEventListener('click', () => {
+    el.controls.hidden = false;
+  });
+  el.controlsBack.addEventListener('click', () => {
+    el.controls.hidden = true;
+  });
   el.name.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') startOnline();
   });
@@ -631,6 +688,7 @@ function syncControlWidgets() {
   const touch = isTouchDevice();
   const playing = state === PLAYING;
   el.boost.hidden = !(touch && playing);
+  el.controlsBtn.hidden = !(touch && !playing);
   joystick.setVisible(touch && playing && controlScheme === SCHEME.JOYSTICK);
 }
 

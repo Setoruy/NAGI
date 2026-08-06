@@ -35,6 +35,16 @@ el modo en línea necesita el de Node.
 | Escritorio | mouse o WASD/flechas | clic izquierdo o barra espaciadora |
 | Celular    | arrastra el dedo   | segundo dedo, o el botón del rayo |
 
+En celular hay tres formas de dirigir, elegibles desde el engranaje del menú:
+
+- **Seguir** (por defecto) — la serpiente va hacia donde tocas.
+- **Joystick** — un aro fijo abajo a la izquierda; arrastras el stick dentro.
+- **Flecha** — como un mouse: arrastrar mueve un puntero y la flecha delante de
+  la cabeza marca el rumbo. No importa dónde apoyes el dedo, sino cuánto lo mueves.
+
+Con Joystick basta **un** dedo en la pantalla para acelerar, porque el que dirige
+está sobre el aro. En los otros dos hacen falta dos.
+
 En el menú se elige criatura: seis serpientes de colores y siete animales (vaca,
 pez, león, perro, gato, gusano y capibara). La elección queda guardada. Los bots
 toman una al azar.
@@ -72,6 +82,8 @@ src/
   sprites.js  Caché de cuentas pre-renderizadas con su brillo horneado
   render.js   Canvas 2D. El único archivo que sabe que existe un canvas.
   input.js    Traduce mouse/teclado/tacto a (ángulo deseado, acelerando)
+  controls.js Esquemas de control táctil: registro y matemática pura
+  joystick.js El aro del esquema Joystick. Traduce el dedo a un vector.
   hud.js      Marcador, tabla de posiciones y avisos
   protocol.js Formato binario cliente↔servidor. Lo importan los dos lados.
   net.js      Cliente de red: interpolación de los demás, predicción de la tuya
