@@ -1,4 +1,6 @@
 import { normalizeAngle } from './utils.js';
+import { CONTROLS } from './config.js';
+import { SCHEME, clampToScreen, vectorAngle } from './controls.js';
 
 /**
  * Capa de entrada.
@@ -6,11 +8,12 @@ import { normalizeAngle } from './utils.js';
  * Traduce mouse, teclado y tacto a exactamente dos cosas: un ángulo deseado y si
  * está acelerando. El juego no sabe de qué dispositivo vinieron.
  *
- * Esa frontera es la que permite añadir un joystick virtual más adelante
- * agregando un archivo, sin tocar nada del juego.
+ * Hay tres esquemas táctiles, y lo único que cambia entre ellos es de dónde sale
+ * el ángulo. La plomería de eventos es la misma para los tres:
  *
- * Esquema táctil: "Follow" — la serpiente gira hacia donde tengas el dedo.
- * Cero curva de aprendizaje: se entiende sin tutorial.
+ *   Seguir    → posición absoluta del dedo. Cero curva de aprendizaje.
+ *   Joystick  → lo alimenta el widget, no el canvas.
+ *   Flecha    → un puntero virtual que se mueve con el dedo, como un mouse.
  */
 export class Input {
   constructor(target) {
@@ -29,6 +32,25 @@ export class Input {
     this.lastAngle = 0;
     this.usedTouch = false;
 
+    this.scheme = SCHEME.FOLLOW;
+
+    // Flecha: un puntero virtual, como el cursor de un mouse. `_aimSeeded` en
+    // false quiere decir "todavía no sé dónde ponerlo": se coloca delante de la
+    // cabeza en el primer sampleAngle, que es el único momento en que se sabe
+    // dónde está la cabeza en pantalla.
+    this._aimX = 0;
+    this._aimY = 0;
+    this._aimSeeded = false;
+
+    // Joystick: lo alimenta el widget.
+    this._stickX = 0;
+    this._stickY = 0;
+    this._stickActive = false;
+
+    // Última posición del dedo que dirige, para sacar deltas en modo Flecha.
+    this._dragX = 0;
+    this._dragY = 0;
+
     this._bind();
   }
 
@@ -45,12 +67,16 @@ export class Input {
           this.pointerX = e.clientX;
           this.pointerY = e.clientY;
           this.hasPointer = true;
+          this._dragX = e.clientX;
+          this._dragY = e.clientY;
         }
       } else {
         if (e.button === 0) this.mouseDown = true;
         this.pointerX = e.clientX;
         this.pointerY = e.clientY;
         this.hasPointer = true;
+        this._dragX = e.clientX;
+        this._dragY = e.clientY;
       }
       e.preventDefault();
     };
@@ -63,11 +89,17 @@ export class Input {
           p.y = e.clientY;
         }
         if (e.pointerId === this.steerId) {
+          this.nudgeAim(e.clientX - this._dragX, e.clientY - this._dragY);
+          this._dragX = e.clientX;
+          this._dragY = e.clientY;
           this.pointerX = e.clientX;
           this.pointerY = e.clientY;
           this.hasPointer = true;
         }
       } else {
+        this.nudgeAim(e.clientX - this._dragX, e.clientY - this._dragY);
+        this._dragX = e.clientX;
+        this._dragY = e.clientY;
         this.pointerX = e.clientX;
         this.pointerY = e.clientY;
         this.hasPointer = true;
@@ -88,6 +120,8 @@ export class Input {
             const p = this.pointers.get(this.steerId);
             this.pointerX = p.x;
             this.pointerY = p.y;
+            this._dragX = p.x;
+            this._dragY = p.y;
           }
         }
       } else if (e.button === 0) {
@@ -149,6 +183,46 @@ export class Input {
     this.spaceDown = false;
     this.buttonBoost = false;
     this.hasPointer = false;
+    this._aimSeeded = false;
+    this.clearJoystick();
+  }
+
+  setScheme(scheme) {
+    if (this.scheme === scheme) return;
+    this.scheme = scheme;
+    this._aimSeeded = false;
+    this.clearJoystick();
+  }
+
+  /** Lo llama el widget con el desplazamiento del stick, en píxeles. */
+  setJoystickVector(x, y, radius) {
+    this._stickX = x;
+    this._stickY = y;
+    this._stickActive =
+      radius > 0 && vectorAngle(x, y, radius * CONTROLS.joystickDeadzone) !== null;
+  }
+
+  clearJoystick() {
+    this._stickX = 0;
+    this._stickY = 0;
+    this._stickActive = false;
+  }
+
+  /**
+   * Mueve el puntero virtual de Flecha. Está separado de los eventos a propósito:
+   * así se puede probar sin fabricar un `pointermove`.
+   */
+  nudgeAim(dx, dy) {
+    if (!this._aimSeeded) return;
+    const k = CONTROLS.arrowSensitivity;
+    const p = clampToScreen(
+      this._aimX + dx * k,
+      this._aimY + dy * k,
+      window.innerWidth,
+      window.innerHeight
+    );
+    this._aimX = p.x;
+    this._aimY = p.y;
   }
 
   setButtonBoost(down) {
@@ -158,8 +232,13 @@ export class Input {
   get boosting() {
     // Segundo dedo apoyado = acelerar. Es más cómodo que estirar el pulgar hasta
     // un botón fijo, pero el botón también existe para que la mecánica se descubra.
-    const twoFingers = this.pointers.size >= 2;
-    return this.mouseDown || this.spaceDown || this.buttonBoost || twoFingers;
+    //
+    // Con joystick basta UNO: el dedo que dirige está sobre el widget, que es un
+    // elemento aparte, así que nunca llegarían a contarse dos aquí.
+    const need = this.scheme === SCHEME.JOYSTICK ? 1 : 2;
+    return (
+      this.mouseDown || this.spaceDown || this.buttonBoost || this.pointers.size >= need
+    );
   }
 
   /**
@@ -173,14 +252,27 @@ export class Input {
       return keyAngle;
     }
 
-    if (this.hasPointer) {
-      const dx = this.pointerX - headScreenX;
-      const dy = this.pointerY - headScreenY;
-      // Zona muerta: con el puntero encima de la cabeza el ángulo salta de un
-      // lado a otro y la serpiente tiembla.
-      if (dx * dx + dy * dy > 20 * 20) {
-        this.lastAngle = Math.atan2(dy, dx);
+    if (this.scheme === SCHEME.JOYSTICK) {
+      // Soltar el stick no endereza la serpiente: se mantiene el último rumbo,
+      // igual que al levantar el dedo en los otros esquemas.
+      if (this._stickActive) this.lastAngle = Math.atan2(this._stickY, this._stickX);
+      return this.lastAngle;
+    }
+
+    if (this.scheme === SCHEME.ARROW) {
+      if (!this._aimSeeded) {
+        this._aimX = headScreenX + Math.cos(this.lastAngle) * CONTROLS.arrowSeedDistance;
+        this._aimY = headScreenY + Math.sin(this.lastAngle) * CONTROLS.arrowSeedDistance;
+        this._aimSeeded = true;
       }
+      const a = vectorAngle(this._aimX - headScreenX, this._aimY - headScreenY, DEADZONE);
+      if (a !== null) this.lastAngle = a;
+      return this.lastAngle;
+    }
+
+    if (this.hasPointer) {
+      const a = vectorAngle(this.pointerX - headScreenX, this.pointerY - headScreenY, DEADZONE);
+      if (a !== null) this.lastAngle = a;
     }
 
     return this.lastAngle;
@@ -207,6 +299,10 @@ function isTyping(target) {
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable === true;
 }
+
+// Con el puntero encima de la cabeza el ángulo salta de un lado a otro y la
+// serpiente tiembla. Píxeles de pantalla.
+const DEADZONE = 20;
 
 const DIRECTION_KEYS = {
   ArrowUp: [0, -1],

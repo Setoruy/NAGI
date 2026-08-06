@@ -38,6 +38,7 @@ import { Renderer } from './src/render.js';
 import { Camera } from './src/camera.js';
 import { FOOD, SNAKE } from './src/config.js';
 import { SCHEME, SCHEMES, isScheme, clampToScreen, stickVector, vectorAngle } from './src/controls.js';
+import { Input } from './src/input.js';
 
 const out = document.getElementById('out');
 let passed = 0, failed = 0;
@@ -631,6 +632,89 @@ check('isScheme acepta los tres y rechaza basura',
   && !isScheme('cualquiera') && !isScheme(''));
 check('SCHEMES trae los tres con nombre y pista',
   SCHEMES.length === 3 && SCHEMES.every((s) => s.id && s.name && s.hint));
+
+group('controles · entrada');
+
+// `Input` solo necesita que su blanco sepa suscribir eventos. Con esto se prueba
+// la lógica del ángulo sin fabricar eventos de puntero.
+const fakeTarget = { addEventListener() {}, removeEventListener() {} };
+
+check('joystick: el vector manda el ángulo', (() => {
+  const i = new Input(fakeTarget);
+  i.setScheme(SCHEME.JOYSTICK);
+  i.setJoystickVector(0, 40, 40);
+  return near(i.sampleAngle(500, 300), Math.PI / 2, 1e-9);
+})());
+
+check('joystick: dentro de la zona muerta no gira', (() => {
+  const i = new Input(fakeTarget);
+  i.setScheme(SCHEME.JOYSTICK);
+  i.reset(0);
+  i.setJoystickVector(2, 2, 40);
+  return near(i.sampleAngle(500, 300), 0);
+})());
+
+check('joystick: soltar el stick mantiene el último rumbo', (() => {
+  const i = new Input(fakeTarget);
+  i.setScheme(SCHEME.JOYSTICK);
+  i.setJoystickVector(0, 40, 40);
+  const antes = i.sampleAngle(500, 300);
+  i.clearJoystick();
+  return near(i.sampleAngle(500, 300), antes, 1e-9);
+})());
+
+check('flecha: el puntero nace delante de la cabeza', (() => {
+  const i = new Input(fakeTarget);
+  i.setScheme(SCHEME.ARROW);
+  i.reset(0);
+  return near(i.sampleAngle(500, 300), 0, 1e-9);
+})());
+
+check('flecha: arrastrar el dedo gira el rumbo', (() => {
+  const i = new Input(fakeTarget);
+  i.setScheme(SCHEME.ARROW);
+  i.reset(0);
+  const antes = i.sampleAngle(500, 300);   // siembra el puntero a la derecha
+  i.nudgeAim(0, 60);                       // el dedo baja
+  const despues = i.sampleAngle(500, 300);
+  return near(antes, 0, 1e-9) && despues > 0.2;
+})());
+
+check('flecha: sin sembrar, el arrastre no mueve nada', (() => {
+  const i = new Input(fakeTarget);
+  i.setScheme(SCHEME.ARROW);
+  i.reset(1.0);
+  i.nudgeAim(500, 500);   // se ignora: todavía no hay puntero
+  return near(i.sampleAngle(500, 300), 1.0, 1e-9);
+})());
+
+check('joystick: un solo dedo en el canvas ya acelera', (() => {
+  const i = new Input(fakeTarget);
+  i.setScheme(SCHEME.JOYSTICK);
+  i.pointers.set(1, { x: 0, y: 0 });
+  return i.boosting === true;
+})());
+
+check('seguir: un solo dedo NO acelera', (() => {
+  const i = new Input(fakeTarget);
+  i.pointers.set(1, { x: 0, y: 0 });
+  return i.boosting === false;
+})());
+
+check('seguir: dos dedos aceleran', (() => {
+  const i = new Input(fakeTarget);
+  i.pointers.set(1, { x: 0, y: 0 });
+  i.pointers.set(2, { x: 0, y: 0 });
+  return i.boosting === true;
+})());
+
+check('el teclado gana sobre cualquier esquema', (() => {
+  const i = new Input(fakeTarget);
+  i.setScheme(SCHEME.JOYSTICK);
+  i.setJoystickVector(0, 40, 40);
+  i.keys.add('KeyD');
+  return near(i.sampleAngle(500, 300), 0, 1e-9);
+})());
 
 // ---------------------------------------------------------------- resumen
 const sum = document.getElementById('summary');
