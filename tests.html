@@ -37,6 +37,7 @@ import { RemoteWorld } from './src/remote-world.js';
 import { Renderer } from './src/render.js';
 import { Camera } from './src/camera.js';
 import { FOOD, SNAKE } from './src/config.js';
+import { SCHEME, SCHEMES, isScheme, clampToScreen, stickVector, vectorAngle } from './src/controls.js';
 
 const out = document.getElementById('out');
 let passed = 0, failed = 0;
@@ -591,6 +592,45 @@ check('setEnabled(false) apaga la música sin contexto previo', (() => {
   }
   return m.enabled === false && m.running === false;
 })());
+
+// ---------------------------------------------------------------- controles
+group('controles · matemática');
+
+check('vectorAngle ignora la zona muerta', vectorAngle(0.05, 0, 0.2) === null);
+check('vectorAngle apunta a la derecha', near(vectorAngle(1, 0, 0.2), 0));
+check('vectorAngle apunta hacia abajo', near(vectorAngle(0, 1, 0.2), Math.PI / 2));
+
+check('stickVector no supera el radio', (() => {
+  const v = stickVector(300, 400, 50);
+  return near(Math.hypot(v.x, v.y), 50, 1e-9) && near(v.dist, 50, 1e-9);
+})());
+check('stickVector deja pasar lo que ya cabe', (() => {
+  const v = stickVector(3, 4, 50);
+  return near(v.x, 3) && near(v.y, 4) && near(v.dist, 5);
+})());
+check('stickVector conserva la dirección al recortar', (() => {
+  const v = stickVector(300, 400, 50);
+  return near(Math.atan2(v.y, v.x), Math.atan2(400, 300), 1e-9);
+})());
+check('stickVector aguanta el vector cero', (() => {
+  const v = stickVector(0, 0, 50);
+  return v.x === 0 && v.y === 0 && v.dist === 0;
+})());
+
+check('clampToScreen deja quieto lo que está dentro', (() => {
+  const p = clampToScreen(100, 100, 800, 600, 20);
+  return p.x === 100 && p.y === 100;
+})());
+check('clampToScreen mete de vuelta lo que se salió', (() => {
+  const p = clampToScreen(-500, 5000, 800, 600, 20);
+  return p.x === 20 && p.y === 580;
+})());
+
+check('isScheme acepta los tres y rechaza basura',
+  isScheme(SCHEME.FOLLOW) && isScheme(SCHEME.JOYSTICK) && isScheme(SCHEME.ARROW)
+  && !isScheme('cualquiera') && !isScheme(''));
+check('SCHEMES trae los tres con nombre y pista',
+  SCHEMES.length === 3 && SCHEMES.every((s) => s.id && s.name && s.hint));
 
 // ---------------------------------------------------------------- resumen
 const sum = document.getElementById('summary');

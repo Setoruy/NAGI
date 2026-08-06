@@ -100,6 +100,23 @@ export const CAMERA = {
   followSmoothing: 9, // mayor = la cámara pega más a la cabeza
 };
 
+// Esquemas de control táctil. Estos números se sienten, no se calculan: si girar
+// cuesta demasiado o se pasa de vueltas, es aquí donde se toca.
+export const CONTROLS = {
+  // Cuántos píxeles se mueve el puntero de Flecha por píxel de dedo. Por encima
+  // de 1 se gira sin arrastrar media pantalla.
+  arrowSensitivity: 1.5,
+  // Dónde nace el puntero de Flecha: delante de la cabeza, para que la serpiente
+  // salga recta en vez de pegar un volantazo en el primer cuadro.
+  arrowSeedDistance: 170,
+  // El puntero no se sale de la pantalla: si se pierde de vista hay que
+  // arrastrar a ciegas para traerlo de vuelta.
+  arrowScreenMargin: 24,
+  // Fracción del radio del aro por debajo de la cual el joystick no gira. Sin
+  // ella, apoyar el pulgar sin moverlo hace temblar la serpiente.
+  joystickDeadzone: 0.18,
+};
+
 // Paleta "Día claro": plana, sin halos ni viñeta.
 //
 // El fondo oscuro con neón se ve bien en una captura, pero una partida dura
