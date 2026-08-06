@@ -4,6 +4,8 @@ import { Net, NET_STATE } from './net.js';
 import { Renderer, drawSkinPreview } from './render.js';
 import { Camera } from './camera.js';
 import { Input } from './input.js';
+import { Joystick } from './joystick.js';
+import { SCHEME } from './controls.js';
 import { Hud } from './hud.js';
 import { Music, Sfx } from './audio.js';
 import { SKINS, getSkin, DEFAULT_SKIN_ID } from './skins.js';
@@ -65,6 +67,8 @@ const el = {
   again: document.getElementById('again-btn'),
   menuBtn: document.getElementById('menu-btn'),
   boost: document.getElementById('boost-btn'),
+  joystick: document.getElementById('joystick'),
+  joystickKnob: document.getElementById('joystick-knob'),
   sound: document.getElementById('sound-btn'),
   skinGrid: document.getElementById('skin-grid'),
   menuBest: document.getElementById('menu-best'),
@@ -86,6 +90,8 @@ let selectedSkinId = DEFAULT_SKIN_ID;
 let inputAccum = 0;
 let wantRespawn = false;
 let onlineSpawned = false;
+let joystick = null;
+let controlScheme = SCHEME.FOLLOW;
 
 function boot() {
   try {
@@ -115,6 +121,7 @@ function boot() {
   soloWorld.reset(save.name || 'tú', selectedSkinId);
   camera.snapTo(soloWorld.leaderboard[0] || { x: 0, y: 0 });
 
+  joystick = new Joystick(el.joystick, el.joystickKnob, input);
   wireUi();
   syncTouchClass();
   pollLobby();
@@ -128,6 +135,7 @@ function boot() {
     camera,
     hud,
     input,
+    joystick,
     music,
     sfx,
     net,
@@ -353,7 +361,7 @@ function enterPlaying() {
   el.menu.hidden = true;
   el.over.hidden = true;
   el.hud.hidden = false;
-  el.boost.hidden = !isTouchDevice();
+  syncControlWidgets();
   lastTime = performance.now();
 }
 
@@ -380,7 +388,7 @@ function goToMenu() {
   el.menu.hidden = false;
   el.over.hidden = true;
   el.hud.hidden = true;
-  el.boost.hidden = true;
+  syncControlWidgets();
   el.menuBest.textContent = formatScore(getSave().best || 0);
   el.boardPlayers.textContent = '';
   pollLobby();
@@ -422,7 +430,7 @@ function endGame(finalScore, finalKills, rank) {
   el.overBest.textContent = formatScore(save.best || 0);
   el.over.hidden = false;
   el.hud.hidden = true;
-  el.boost.hidden = true;
+  syncControlWidgets();
   input.setButtonBoost(false);
 }
 
@@ -608,6 +616,18 @@ function handleEvents(events) {
 }
 
 /**
+ * Qué controles se ven ahora mismo. Depende de tres cosas a la vez —el
+ * dispositivo, el estado del juego y el esquema elegido— y tenerlas en un solo
+ * sitio evita que se desincronicen al agregar la cuarta.
+ */
+function syncControlWidgets() {
+  const touch = isTouchDevice();
+  const playing = state === PLAYING;
+  el.boost.hidden = !(touch && playing);
+  joystick.setVisible(touch && playing && controlScheme === SCHEME.JOYSTICK);
+}
+
+/**
  * Hay equipos con pantalla táctil y mouse a la vez, así que la detección empieza
  * por lo que dice el navegador y se corrige sola en cuanto el jugador toca la
  * pantalla. De esto dependen la ayuda del menú, el botón de acelerar y el zoom.
@@ -621,7 +641,7 @@ function syncTouchClass() {
   if (touch === lastTouchClass) return;
   lastTouchClass = touch;
   document.documentElement.classList.toggle('is-touch', touch);
-  if (touch && state === PLAYING) el.boost.hidden = false;
+  syncControlWidgets();
 }
 
 boot();

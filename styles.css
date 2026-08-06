@@ -186,6 +186,40 @@ html, body {
 #boost-btn:active { transform: scale(0.9); background: rgba(14, 148, 136, 0.2); }
 #boost-btn svg { width: 27px; height: 27px; fill: currentColor; }
 
+/* ============ Joystick (táctil) ============ */
+
+#joystick {
+  position: absolute;
+  left: calc(16px + env(safe-area-inset-left, 0px));
+  /* Por encima del botón de sonido, que vive abajo del todo a la izquierda. */
+  bottom: calc(64px + var(--safe-bottom));
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(60, 95, 150, 0.28);
+  background: rgba(255, 255, 255, 0.42);
+  touch-action: none;
+  transition: background 0.12s;
+}
+
+#joystick[hidden] { display: none; }
+#joystick.is-active { background: rgba(255, 255, 255, 0.66); }
+
+#joystick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1.5px solid rgba(14, 148, 136, 0.5);
+  box-shadow: 0 3px 12px rgba(30, 60, 110, 0.2);
+  transform: translate(-50%, -50%);
+  /* El dedo tiene que llegar al aro, no quedarse en el stick. */
+  pointer-events: none;
+}
+
 /* ============ Pantallas ============ */
 
 .screen {
