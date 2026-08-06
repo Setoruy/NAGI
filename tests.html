@@ -864,9 +864,10 @@ check('flecha: el dedo que toma el mando en el relevo no hereda el origen de un 
   // que el relevo ocurra (re-sembrando `_dragX/_dragY/_dragPointerType` desde
   // su propia posición), y recién después se suelta el primer dedo. Si el
   // handoff de `_onPointerUp` no re-sembrara el origen desde la posición del
-  // dedo que toma el mando, el primer movimiento de ese dedo calcularía su
-  // delta contra la posición que dejó el mouse (lejísimos) y el puntero de
-  // Flecha pegaría un salto en vez de girar de a poco.
+  // dedo que toma el mando, `_dragPointerType` se quedaría en 'mouse': la
+  // guarda de tipo de la rama táctil vería un tipo distinto y trataría ese
+  // primer movimiento como una siembra nueva en vez de un delta real. El
+  // movimiento se lo comería sin girar nada, en vez del giro chico que se espera.
   const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
   const altoOriginal = Object.getOwnPropertyDescriptor(window, 'innerHeight');
   Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
