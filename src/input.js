@@ -111,9 +111,21 @@ export class Input {
           p.y = e.clientY;
         }
         if (e.pointerId === this.steerId) {
-          this.nudgeAim(e.clientX - this._dragX, e.clientY - this._dragY);
-          this._dragX = e.clientX;
-          this._dragY = e.clientY;
+          // Mismo guardia que la rama de mouse: un mouse puede meterse a mitad
+          // de gesto (equipo híbrido) y re-sembrar el origen desde SU posición
+          // sin que el dedo se entere. Si el dedo calculara su próximo delta
+          // contra esa posición ajena, pegaría el mismo salto que este archivo
+          // ya corrigió para el caso mouse-tras-dedo, solo que al revés.
+          if (!this._dragSeeded || this._dragPointerType !== e.pointerType) {
+            this._dragX = e.clientX;
+            this._dragY = e.clientY;
+            this._dragSeeded = true;
+            this._dragPointerType = e.pointerType;
+          } else {
+            this.nudgeAim(e.clientX - this._dragX, e.clientY - this._dragY);
+            this._dragX = e.clientX;
+            this._dragY = e.clientY;
+          }
           this.pointerX = e.clientX;
           this.pointerY = e.clientY;
           this.hasPointer = true;

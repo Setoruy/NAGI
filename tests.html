@@ -804,13 +804,15 @@ check('flecha: el primer pointermove sin pointerdown siembra el origen, no mueve
 })());
 
 check('flecha: el relevo entre dedos no pega un salto', (() => {
-  // Esta prueba se reescribió: la versión anterior movía el SEGUNDO DEDO
-  // después del relevo, una rama que nunca consulta `_dragSeeded` (la única
-  // línea nueva que agregó el commit que se quería cubrir), así que pasaba
-  // igual con esa línea borrada. Lo que sí consulta esa siembra es el mouse:
-  // acá se lo mueve después del relevo, sin ningún pointerdown de mouse
-  // previo, para probar que siembra limpio en vez de leerse como delta
-  // contra la posición del dedo que quedó al mando.
+  // Ojo con lo que esto SÍ y NO cubre: mueve el mouse después del relevo para
+  // probar que un mouse sin pointerdown previo siembra limpio en vez de leer
+  // delta contra lo que haya quedado en `_dragX/_dragY`. Eso es real, pero no
+  // depende de las líneas que el handoff de `_onPointerUp` escribe: como el
+  // mouse entra con un tipo distinto al que sembró (`_dragPointerType` ya era
+  // 'touch' desde el primer `pointerdown`, antes de que el handoff corra),
+  // su rama toma el camino de "tipo distinto = re-siembra" pase lo que pase
+  // en el handoff. Borrar las asignaciones del handoff no cambiaría el
+  // resultado de este check. La prueba de abajo sí ejercita esas líneas.
   const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
   const altoOriginal = Object.getOwnPropertyDescriptor(window, 'innerHeight');
   Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
@@ -857,6 +859,58 @@ check('flecha: el relevo entre dedos no pega un salto', (() => {
   }
 })());
 
+check('flecha: el dedo que toma el mando en el relevo no hereda el origen de un mouse que se metió antes', (() => {
+  // Esta sí ejercita el handoff: el mouse se mete a mitad de gesto ANTES de
+  // que el relevo ocurra (re-sembrando `_dragX/_dragY/_dragPointerType` desde
+  // su propia posición), y recién después se suelta el primer dedo. Si el
+  // handoff de `_onPointerUp` no re-sembrara el origen desde la posición del
+  // dedo que toma el mando, el primer movimiento de ese dedo calcularía su
+  // delta contra la posición que dejó el mouse (lejísimos) y el puntero de
+  // Flecha pegaría un salto en vez de girar de a poco.
+  const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+  const altoOriginal = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+  try {
+    const { input: i, handlers } = makeCapturingInput();
+    i.setScheme(SCHEME.ARROW);
+    i.reset(0);
+    const antes = i.sampleAngle(500, 300);
+
+    // Dos dedos apoyados: el primero dirige, el segundo espera su turno.
+    handlers.pointerdown({ pointerType: 'touch', pointerId: 1, clientX: 300, clientY: 300, preventDefault() {} });
+    handlers.pointerdown({ pointerType: 'touch', pointerId: 2, clientX: 320, clientY: 320, preventDefault() {} });
+
+    // El mouse se mete a mitad de gesto, ANTES del relevo: re-siembra el
+    // origen desde su propia posición, lejos de cualquier dedo.
+    handlers.pointermove({ pointerType: 'mouse', clientX: 900, clientY: 100, preventDefault() {} });
+    const despuesMouseMove = i.sampleAngle(500, 300);
+
+    // Se levanta el dedo que dirigía: el que queda toma el mando. Si el
+    // handoff re-siembra bien, esto no mueve el puntero de Flecha todavía.
+    handlers.pointerup({ pointerType: 'touch', pointerId: 1 });
+    const despuesRelevo = i.sampleAngle(500, 300);
+
+    // Primer movimiento del dedo que tomó el mando: chico, relativo a SU
+    // propia posición (320,320), no a la del mouse (900,100).
+    handlers.pointermove({ pointerType: 'touch', pointerId: 2, clientX: 330, clientY: 330, preventDefault() {} });
+    const despuesTouchMove = i.sampleAngle(500, 300);
+
+    const saltoEnMouseMove = Math.abs(angleDelta(despuesMouseMove, antes));
+    const saltoEnRelevo = Math.abs(angleDelta(despuesRelevo, despuesMouseMove));
+    const giroChico = Math.abs(angleDelta(despuesTouchMove, despuesRelevo));
+    return (
+      saltoEnMouseMove < 1e-9 &&
+      saltoEnRelevo < 1e-9 &&
+      giroChico > 0 &&
+      giroChico < 0.2
+    );
+  } finally {
+    Object.defineProperty(window, 'innerWidth', anchoOriginal);
+    Object.defineProperty(window, 'innerHeight', altoOriginal);
+  }
+})());
+
 check('flecha: mover el mouse sin bajarlo tras dirigir con el dedo no pega un salto (equipo híbrido)', (() => {
   // Regresión para el origen de arrastre compartido entre tipos de puntero:
   // en un equipo híbrido (laptop con pantalla táctil, tablet con trackpad)
@@ -886,6 +940,60 @@ check('flecha: mover el mouse sin bajarlo tras dirigir con el dedo no pega un sa
 
     const saltoEnMouseMove = Math.abs(angleDelta(despuesMouseMove, despuesTocar));
     return saltoEnMouseMove < 1e-9;
+  } finally {
+    Object.defineProperty(window, 'innerWidth', anchoOriginal);
+    Object.defineProperty(window, 'innerHeight', altoOriginal);
+  }
+})());
+
+check('flecha: un mouse que interviene a mitad de gesto no hace saltar el próximo movimiento del dedo', (() => {
+  // Caso simétrico al de arriba: acá es el dedo el que ya dirigía y el mouse el
+  // que se mete a mitad de gesto (sin pointerdown, como siempre). La rama de
+  // mouse ya se re-siembra sola ante el tipo distinto, así que ese movimiento
+  // no mueve el puntero de Flecha. El problema es lo que pasa DESPUÉS: si la
+  // rama táctil no tuviera el mismo guardia de tipo, el próximo pointermove del
+  // dedo calcularía su delta contra la posición que acaba de dejar el mouse
+  // (muy lejos de donde está el dedo), y el puntero de Flecha pegaría el mismo
+  // salto que este archivo ya corrigió, pero llegando por el lado del dedo.
+  const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+  const altoOriginal = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+  try {
+    const { input: i, handlers } = makeCapturingInput();
+    i.setScheme(SCHEME.ARROW);
+    i.reset(0);
+    const antes = i.sampleAngle(500, 300);
+
+    // El dedo dirige primero: siembra el origen de arrastre desde SU posición.
+    handlers.pointerdown({ pointerType: 'touch', pointerId: 1, clientX: 300, clientY: 300, preventDefault() {} });
+
+    // El mouse se mete a mitad de gesto, sin haber bajado el botón nunca: la
+    // rama de mouse detecta el tipo distinto y re-siembra desde su propia
+    // posición, sin mover el puntero de Flecha.
+    handlers.pointermove({ pointerType: 'mouse', clientX: 900, clientY: 100, preventDefault() {} });
+    const despuesMouseMove = i.sampleAngle(500, 300);
+
+    // El dedo se mueve de nuevo, cerca de donde ya estaba (no de donde quedó
+    // el mouse). Sin el guardia de tipo en la rama táctil, esto se leería como
+    // delta contra la posición del mouse y saltaría de golpe.
+    handlers.pointermove({ pointerType: 'touch', pointerId: 1, clientX: 310, clientY: 310, preventDefault() {} });
+    const despuesPrimerTouchMove = i.sampleAngle(500, 300);
+
+    // Segundo movimiento del dedo, chico: ahora sí hay un origen real de
+    // dedo, así que esto debe leerse como delta y girar un poco, no de golpe.
+    handlers.pointermove({ pointerType: 'touch', pointerId: 1, clientX: 315, clientY: 315, preventDefault() {} });
+    const despuesSegundoTouchMove = i.sampleAngle(500, 300);
+
+    const saltoEnMouseMove = Math.abs(angleDelta(despuesMouseMove, antes));
+    const saltoEnPrimerTouchMove = Math.abs(angleDelta(despuesPrimerTouchMove, despuesMouseMove));
+    const giroChico = Math.abs(angleDelta(despuesSegundoTouchMove, despuesPrimerTouchMove));
+    return (
+      saltoEnMouseMove < 1e-9 &&
+      saltoEnPrimerTouchMove < 1e-9 &&
+      giroChico > 0 &&
+      giroChico < 0.2
+    );
   } finally {
     Object.defineProperty(window, 'innerWidth', anchoOriginal);
     Object.defineProperty(window, 'innerHeight', altoOriginal);
