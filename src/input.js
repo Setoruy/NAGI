@@ -54,9 +54,20 @@ export class Input {
     // posición absoluta del cursor se restaría de la nada y el puntero de Flecha
     // saltaría a cualquier lado. Ese primer evento se usa para sembrar, no para
     // mover.
+    //
+    // `_dragPointerType` recuerda de QUÉ dispositivo es ese origen. En un equipo
+    // híbrido (laptop con pantalla táctil, tablet con trackpad) el dedo puede
+    // sembrar el origen y luego el mouse moverse sin botón (así dirige siempre
+    // el mouse acá, porque el botón está reservado para acelerar): sin esta
+    // marca, ese primer movimiento del mouse se leería como delta contra la
+    // última posición del dedo y el puntero de Flecha pegaría el mismo salto
+    // que este archivo ya corrigió una vez para el caso de un solo dispositivo.
+    // Un pointermove de un tipo distinto al que sembró se trata como una nueva
+    // siembra, no como delta.
     this._dragX = 0;
     this._dragY = 0;
     this._dragSeeded = false;
+    this._dragPointerType = null;
 
     this._bind();
   }
@@ -77,6 +88,7 @@ export class Input {
           this._dragX = e.clientX;
           this._dragY = e.clientY;
           this._dragSeeded = true;
+          this._dragPointerType = e.pointerType;
         }
       } else {
         if (e.button === 0) this.mouseDown = true;
@@ -86,6 +98,7 @@ export class Input {
         this._dragX = e.clientX;
         this._dragY = e.clientY;
         this._dragSeeded = true;
+        this._dragPointerType = e.pointerType;
       }
       e.preventDefault();
     };
@@ -112,10 +125,17 @@ export class Input {
         // si el esquema Flecha ya estaba activo al empezar la ronda, antes de
         // cualquier pointerdown), este evento siembra el origen en vez de
         // convertirse en delta contra un (0,0) que nunca fue una posición real.
-        if (!this._dragSeeded) {
+        //
+        // Lo mismo si el origen sembrado es de OTRO tipo de puntero: en un
+        // equipo híbrido, el dedo puede haber sembrado el origen y dejarlo ahí;
+        // leer el primer movimiento del mouse como delta contra la última
+        // posición del dedo sería el mismo salto, solo que entre dispositivos
+        // en vez de entre eventos del mismo dispositivo.
+        if (!this._dragSeeded || this._dragPointerType !== e.pointerType) {
           this._dragX = e.clientX;
           this._dragY = e.clientY;
           this._dragSeeded = true;
+          this._dragPointerType = e.pointerType;
         } else {
           this.nudgeAim(e.clientX - this._dragX, e.clientY - this._dragY);
           this._dragX = e.clientX;
@@ -144,6 +164,7 @@ export class Input {
             this._dragX = p.x;
             this._dragY = p.y;
             this._dragSeeded = true;
+            this._dragPointerType = 'touch';
           }
         }
       } else if (e.button === 0) {
@@ -207,6 +228,7 @@ export class Input {
     this.hasPointer = false;
     this._aimSeeded = false;
     this._dragSeeded = false;
+    this._dragPointerType = null;
     this.clearJoystick();
   }
 
@@ -218,6 +240,7 @@ export class Input {
     // y solo la reactiva, el `_dragX/_dragY` de la vez anterior ya no describe
     // dónde está el dedo o el mouse ahora.
     this._dragSeeded = false;
+    this._dragPointerType = null;
     this.clearJoystick();
   }
 

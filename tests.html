@@ -804,6 +804,13 @@ check('flecha: el primer pointermove sin pointerdown siembra el origen, no mueve
 })());
 
 check('flecha: el relevo entre dedos no pega un salto', (() => {
+  // Esta prueba se reescribió: la versión anterior movía el SEGUNDO DEDO
+  // después del relevo, una rama que nunca consulta `_dragSeeded` (la única
+  // línea nueva que agregó el commit que se quería cubrir), así que pasaba
+  // igual con esa línea borrada. Lo que sí consulta esa siembra es el mouse:
+  // acá se lo mueve después del relevo, sin ningún pointerdown de mouse
+  // previo, para probar que siembra limpio en vez de leerse como delta
+  // contra la posición del dedo que quedó al mando.
   const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
   const altoOriginal = Object.getOwnPropertyDescriptor(window, 'innerHeight');
   Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
@@ -819,20 +826,66 @@ check('flecha: el relevo entre dedos no pega un salto', (() => {
     handlers.pointerdown({ pointerType: 'touch', pointerId: 2, clientX: 320, clientY: 320, preventDefault() {} });
 
     // Se levanta el dedo que dirigía: el que queda toma el mando desde SU
-    // propia posición (la del handoff en _onPointerUp), no desde el origen
-    // del que se fue. Esto ya funcionaba bien antes de este fix y debe seguir
-    // así: sirve de guardia contra que la corrección del bug de arriba lo
-    // rompa por accidente.
+    // propia posición (el handoff en _onPointerUp la siembra).
     handlers.pointerup({ pointerType: 'touch', pointerId: 1 });
     const despuesRelevo = i.sampleAngle(500, 300);
 
-    // Movimiento chico del dedo que ahora manda.
-    handlers.pointermove({ pointerType: 'touch', pointerId: 2, clientX: 325, clientY: 325 });
-    const despuesMovida = i.sampleAngle(500, 300);
+    // Primer movimiento del MOUSE tras el relevo, sin pointerdown de mouse
+    // previo: así llega siempre, porque el botón está reservado para
+    // acelerar. Debe sembrar limpio contra la posición del mouse, no leerse
+    // como delta contra la del dedo que quedó al mando tras el relevo.
+    handlers.pointermove({ pointerType: 'mouse', clientX: 900, clientY: 100, preventDefault() {} });
+    const despuesPrimerMouseMove = i.sampleAngle(500, 300);
+
+    // Segundo movimiento del mouse, chico: ahora sí hay un origen real de
+    // mouse, así que esto debe leerse como delta y girar un poco, no de golpe.
+    handlers.pointermove({ pointerType: 'mouse', clientX: 905, clientY: 105, preventDefault() {} });
+    const despuesSegundoMouseMove = i.sampleAngle(500, 300);
 
     const saltoEnRelevo = Math.abs(angleDelta(despuesRelevo, antes));
-    const giroChico = Math.abs(angleDelta(despuesMovida, despuesRelevo));
-    return saltoEnRelevo < 1e-9 && giroChico > 0 && giroChico < 0.2;
+    const saltoEnPrimerMouseMove = Math.abs(angleDelta(despuesPrimerMouseMove, despuesRelevo));
+    const giroChico = Math.abs(angleDelta(despuesSegundoMouseMove, despuesPrimerMouseMove));
+    return (
+      saltoEnRelevo < 1e-9 &&
+      saltoEnPrimerMouseMove < 1e-9 &&
+      giroChico > 0 &&
+      giroChico < 0.2
+    );
+  } finally {
+    Object.defineProperty(window, 'innerWidth', anchoOriginal);
+    Object.defineProperty(window, 'innerHeight', altoOriginal);
+  }
+})());
+
+check('flecha: mover el mouse sin bajarlo tras dirigir con el dedo no pega un salto (equipo híbrido)', (() => {
+  // Regresión para el origen de arrastre compartido entre tipos de puntero:
+  // en un equipo híbrido (laptop con pantalla táctil, tablet con trackpad)
+  // el dedo puede sembrar el origen y, sin que se levante ni haya un
+  // pointerdown de mouse (el botón está reservado para acelerar), el mouse
+  // se mueve después. Si el origen no distinguiera de qué dispositivo es,
+  // ese movimiento se leería como delta contra la posición del dedo y el
+  // puntero de Flecha pegaría el mismo salto que ya se corrigió para el
+  // caso de un solo dispositivo.
+  const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+  const altoOriginal = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+  try {
+    const { input: i, handlers } = makeCapturingInput();
+    i.setScheme(SCHEME.ARROW);
+    i.reset(0);
+    const antes = i.sampleAngle(500, 300);
+
+    // El dedo dirige primero: siembra el origen de arrastre desde SU posición.
+    handlers.pointerdown({ pointerType: 'touch', pointerId: 1, clientX: 300, clientY: 300, preventDefault() {} });
+    const despuesTocar = i.sampleAngle(500, 300);
+
+    // El mouse se mueve sin haber bajado el botón nunca.
+    handlers.pointermove({ pointerType: 'mouse', clientX: 900, clientY: 100, preventDefault() {} });
+    const despuesMouseMove = i.sampleAngle(500, 300);
+
+    const saltoEnMouseMove = Math.abs(angleDelta(despuesMouseMove, despuesTocar));
+    return saltoEnMouseMove < 1e-9;
   } finally {
     Object.defineProperty(window, 'innerWidth', anchoOriginal);
     Object.defineProperty(window, 'innerHeight', altoOriginal);
