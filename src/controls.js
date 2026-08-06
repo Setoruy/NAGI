@@ -36,6 +36,15 @@ export function isScheme(id) {
   return SCHEMES.some((s) => s.id === id);
 }
 
+/** Qué esquema manda de verdad. Joystick y Flecha dependen de que algo los
+ *  alimente (el widget, el `pointermove`); en un dispositivo que el juego no
+ *  clasifica como táctil nada los alimenta, así que un esquema guardado de una
+ *  sesión anterior (celular con mouse pareado, laptop táctil) se cae a Seguir,
+ *  que sí funciona con mouse y teclado. */
+export function effectiveScheme(scheme, touch) {
+  return touch ? scheme : SCHEME.FOLLOW;
+}
+
 /** Deja un punto dentro de la pantalla. */
 export function clampToScreen(x, y, width, height, margin = CONTROLS.arrowScreenMargin) {
   const maxX = Math.max(margin, width - margin);

@@ -5,7 +5,7 @@ import { Renderer, drawSkinPreview } from './render.js';
 import { Camera } from './camera.js';
 import { Input } from './input.js';
 import { Joystick } from './joystick.js';
-import { SCHEME, SCHEMES } from './controls.js';
+import { SCHEME, SCHEMES, effectiveScheme } from './controls.js';
 import { Hud } from './hud.js';
 import { Music, Sfx } from './audio.js';
 import { SKINS, getSkin, DEFAULT_SKIN_ID } from './skins.js';
@@ -118,8 +118,11 @@ function boot() {
   selectedSkinId = getSkin(getSkinId() || DEFAULT_SKIN_ID).id;
   buildSkinGrid();
 
+  // El esquema efectivo (¿lo puede alimentar este dispositivo?) depende de si
+  // ya se sabe que hay tacto, y eso se decide más abajo en syncControlWidgets().
+  // Fijarlo aquí sin esa condición es lo que dejaba un esquema táctil guardado
+  // gobernando un dispositivo que no puede alimentarlo.
   controlScheme = getControlScheme();
-  input.setScheme(controlScheme);
   buildSchemeList();
 
   const sound = !isMuted();
@@ -640,7 +643,7 @@ function aimPlayer(player) {
 
 /** La flecha solo tiene sentido en su esquema, con tu serpiente viva y jugando. */
 function aimMarker(player) {
-  if (controlScheme !== SCHEME.ARROW) return null;
+  if (effectiveScheme(controlScheme, isTouchDevice()) !== SCHEME.ARROW) return null;
   if (state !== PLAYING || !player || !player.alive) return null;
   return { x: player.x, y: player.y, radius: player.radius, angle: player.targetAngle };
 }
@@ -689,6 +692,13 @@ function syncControlWidgets() {
   const playing = state === PLAYING;
   el.boost.hidden = !(touch && playing);
   el.controlsBtn.hidden = !(touch && !playing);
+  // El esquema guardado puede ser de un dispositivo distinto al de ahora mismo
+  // (un celular con mouse pareado, una laptop táctil): sin este cálculo,
+  // `input` quedaría en Joystick o Flecha sin nada que los alimente y la
+  // serpiente no giraría. `isTouchDevice()` se corrige sola apenas llega un
+  // toque real (ver `syncTouchClass`), así que el esquema guardado se retoma
+  // en cuanto ese toque llega.
+  input.setScheme(effectiveScheme(controlScheme, touch));
   joystick.setVisible(touch && playing && controlScheme === SCHEME.JOYSTICK);
 }
 

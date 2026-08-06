@@ -37,7 +37,9 @@ import { RemoteWorld } from './src/remote-world.js';
 import { Renderer } from './src/render.js';
 import { Camera } from './src/camera.js';
 import { FOOD, SNAKE } from './src/config.js';
-import { SCHEME, SCHEMES, isScheme, clampToScreen, stickVector, vectorAngle } from './src/controls.js';
+import {
+  SCHEME, SCHEMES, isScheme, clampToScreen, stickVector, vectorAngle, effectiveScheme,
+} from './src/controls.js';
 import { Input } from './src/input.js';
 
 const out = document.getElementById('out');
@@ -632,6 +634,21 @@ check('isScheme acepta los tres y rechaza basura',
   && !isScheme('cualquiera') && !isScheme(''));
 check('SCHEMES trae los tres con nombre y pista',
   SCHEMES.length === 3 && SCHEMES.every((s) => s.id && s.name && s.hint));
+
+// Regresión: un esquema táctil guardado en una sesión anterior (celular con
+// mouse pareado, laptop táctil) no tiene quién lo alimente en un dispositivo
+// que el juego no clasifica como táctil ahora mismo. Sin esto, `sampleAngle`
+// se queda en la rama de Joystick o Flecha con nada moviéndola y la serpiente
+// no gira — ni con mouse ni desde la pantalla de controles, porque esa
+// pantalla ni siquiera se ve en un dispositivo no táctil.
+check('effectiveScheme cae a Seguir en un dispositivo no táctil, sea cual sea el guardado',
+  effectiveScheme(SCHEME.JOYSTICK, false) === SCHEME.FOLLOW &&
+  effectiveScheme(SCHEME.ARROW, false) === SCHEME.FOLLOW &&
+  effectiveScheme(SCHEME.FOLLOW, false) === SCHEME.FOLLOW);
+check('effectiveScheme respeta el guardado en un dispositivo táctil',
+  effectiveScheme(SCHEME.JOYSTICK, true) === SCHEME.JOYSTICK &&
+  effectiveScheme(SCHEME.ARROW, true) === SCHEME.ARROW &&
+  effectiveScheme(SCHEME.FOLLOW, true) === SCHEME.FOLLOW);
 
 group('controles · entrada');
 
