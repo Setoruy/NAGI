@@ -1,10 +1,12 @@
+import { SCHEME, isScheme } from './controls.js';
+
 const KEY = 'nagi.save.v1';
 
 /**
  * Récord y nombre. En modo privado localStorage puede lanzar excepción al
  * escribir: se degrada a memoria en vez de tumbar el juego.
  */
-let memory = { best: 0, name: '', bestKills: 0, skin: '', muted: false };
+let memory = { best: 0, name: '', bestKills: 0, skin: '', muted: false, scheme: '' };
 let usable = true;
 
 function read() {
@@ -58,6 +60,19 @@ export function isMuted() {
 export function setMuted(muted) {
   read();
   memory.muted = !!muted;
+  write();
+}
+
+/** Un esquema desconocido —guardado por una versión vieja, o editado a mano— se
+ *  trata como si no hubiera nada guardado. */
+export function getControlScheme() {
+  const id = read().scheme || '';
+  return isScheme(id) ? id : SCHEME.FOLLOW;
+}
+
+export function setControlScheme(id) {
+  read();
+  memory.scheme = isScheme(id) ? id : SCHEME.FOLLOW;
   write();
 }
 

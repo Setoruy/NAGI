@@ -62,16 +62,20 @@ abajo a la derecha, así que no chocan. El stick se limita al radio del círculo
 **`render.js`** — la flecha se dibuja solo para tu propia serpiente y solo en modo Flecha.
 Para los demás jugadores, nada.
 
-**`screen-controls`** — los tres esquemas, desde un botón de engranaje en el menú.
-Visible solo en dispositivos táctiles, igual que el botón de acelerar.
+**`screen-controls`** — los tres esquemas, desde un botón de engranaje. Visible en el
+menú y en la pantalla de fin de partida (cuando no se está jugando), no solo en el
+menú — igual que el botón de acelerar se limita a mientras se juega, este se limita
+a mientras no se juega. Solo en dispositivos táctiles.
 
 ## Flujo de datos
 
 Los tres esquemas desembocan en el mismo `input.sampleAngle(...)`, así que la predicción
 local y el envío al servidor no distinguen cuál está activo.
 
-El esquema se guarda al elegirlo y se aplica con `input.setScheme(...)` al arrancar y al
-volver al menú: cambiarlo entre partidas surte efecto en la siguiente.
+El esquema se guarda y se aplica al elegirlo (`selectScheme()` llama a
+`input.setScheme(...)` en el acto, no solo al empezar la próxima partida). Lo que sí
+depende del dispositivo es si ese esquema se puede alimentar: en uno que el juego no
+clasifica como táctil, el guardado se ignora y manda Seguir.
 
 ## Casos borde
 

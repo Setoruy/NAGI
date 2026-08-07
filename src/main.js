@@ -4,6 +4,8 @@ import { Net, NET_STATE } from './net.js';
 import { Renderer, drawSkinPreview } from './render.js';
 import { Camera } from './camera.js';
 import { Input } from './input.js';
+import { Joystick } from './joystick.js';
+import { SCHEME, SCHEMES, effectiveScheme } from './controls.js';
 import { Hud } from './hud.js';
 import { Music, Sfx } from './audio.js';
 import { SKINS, getSkin, DEFAULT_SKIN_ID } from './skins.js';
@@ -15,6 +17,8 @@ import {
   setSkinId,
   isMuted,
   setMuted,
+  getControlScheme,
+  setControlScheme,
 } from './storage.js';
 import { formatScore } from './utils.js';
 
@@ -65,7 +69,13 @@ const el = {
   again: document.getElementById('again-btn'),
   menuBtn: document.getElementById('menu-btn'),
   boost: document.getElementById('boost-btn'),
+  joystick: document.getElementById('joystick'),
+  joystickKnob: document.getElementById('joystick-knob'),
   sound: document.getElementById('sound-btn'),
+  controlsBtn: document.getElementById('controls-btn'),
+  controls: document.getElementById('screen-controls'),
+  controlsBack: document.getElementById('controls-back-btn'),
+  schemeList: document.getElementById('scheme-list'),
   skinGrid: document.getElementById('skin-grid'),
   menuBest: document.getElementById('menu-best'),
   overScore: document.getElementById('over-score'),
@@ -86,6 +96,8 @@ let selectedSkinId = DEFAULT_SKIN_ID;
 let inputAccum = 0;
 let wantRespawn = false;
 let onlineSpawned = false;
+let joystick = null;
+let controlScheme = SCHEME.FOLLOW;
 
 function boot() {
   try {
@@ -106,6 +118,13 @@ function boot() {
   selectedSkinId = getSkin(getSkinId() || DEFAULT_SKIN_ID).id;
   buildSkinGrid();
 
+  // El esquema efectivo (¿lo puede alimentar este dispositivo?) depende de si
+  // ya se sabe que hay tacto, y eso se decide más abajo en syncControlWidgets().
+  // Fijarlo aquí sin esa condición es lo que dejaba un esquema táctil guardado
+  // gobernando un dispositivo que no puede alimentarlo.
+  controlScheme = getControlScheme();
+  buildSchemeList();
+
   const sound = !isMuted();
   music.enabled = sound;
   sfx.enabled = sound;
@@ -115,6 +134,7 @@ function boot() {
   soloWorld.reset(save.name || 'tú', selectedSkinId);
   camera.snapTo(soloWorld.leaderboard[0] || { x: 0, y: 0 });
 
+  joystick = new Joystick(el.joystick, el.joystickKnob, input);
   wireUi();
   syncTouchClass();
   pollLobby();
@@ -128,6 +148,7 @@ function boot() {
     camera,
     hud,
     input,
+    joystick,
     music,
     sfx,
     net,
@@ -183,6 +204,47 @@ function markSelectedSkin() {
   }
 }
 
+/** Arma la lista de esquemas a partir del registro, para que agregar uno sea
+ *  agregar un objeto en `controls.js` y nada más. */
+function buildSchemeList() {
+  el.schemeList.innerHTML = '';
+
+  for (const s of SCHEMES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'scheme-option';
+    btn.dataset.scheme = s.id;
+    btn.setAttribute('role', 'radio');
+
+    const name = document.createElement('strong');
+    name.textContent = s.name;
+    const hint = document.createElement('span');
+    hint.textContent = s.hint;
+
+    btn.append(name, hint);
+    btn.addEventListener('click', () => selectScheme(s.id));
+    el.schemeList.appendChild(btn);
+  }
+
+  markScheme();
+}
+
+function markScheme() {
+  for (const btn of el.schemeList.children) {
+    const on = btn.dataset.scheme === controlScheme;
+    btn.classList.toggle('is-selected', on);
+    btn.setAttribute('aria-checked', String(on));
+  }
+}
+
+function selectScheme(id) {
+  controlScheme = id;
+  setControlScheme(id);
+  input.setScheme(id);
+  markScheme();
+  syncControlWidgets();
+}
+
 /** Un solo interruptor para todo: música y efectos. */
 function toggleSound() {
   const on = !music.enabled;
@@ -197,6 +259,12 @@ function wireUi() {
   el.play.addEventListener('click', startSolo);
   el.playOnline.addEventListener('click', startOnline);
   el.sound.addEventListener('click', toggleSound);
+  el.controlsBtn.addEventListener('click', () => {
+    el.controls.hidden = false;
+  });
+  el.controlsBack.addEventListener('click', () => {
+    el.controls.hidden = true;
+  });
   el.name.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') startOnline();
   });
@@ -352,8 +420,14 @@ function enterPlaying() {
   state = PLAYING;
   el.menu.hidden = true;
   el.over.hidden = true;
+  // El gear abre la pantalla de controles tanto sobre el menú como sobre la
+  // de fin de partida (ver syncControlWidgets), y en línea entrar a jugar
+  // puede llegar mientras sigue abierta (se tocó el gear esperando al
+  // servidor). Sin cerrarla aquí, `.screen` sigue clickeable por encima del
+  // canvas y el jugador queda vivo detrás de un modal.
+  el.controls.hidden = true;
   el.hud.hidden = false;
-  el.boost.hidden = !isTouchDevice();
+  syncControlWidgets();
   lastTime = performance.now();
 }
 
@@ -379,8 +453,13 @@ function goToMenu() {
   state = MENU;
   el.menu.hidden = false;
   el.over.hidden = true;
+  // Mismo motivo que en enterPlaying(): backToMenuFromNet puede llamar a esto
+  // mientras el jugador tiene la pantalla de controles abierta (se desconectó
+  // el servidor con el gear a la vista), y sin cerrarla el menú queda debajo
+  // de un modal.
+  el.controls.hidden = true;
   el.hud.hidden = true;
-  el.boost.hidden = true;
+  syncControlWidgets();
   el.menuBest.textContent = formatScore(getSave().best || 0);
   el.boardPlayers.textContent = '';
   pollLobby();
@@ -422,7 +501,7 @@ function endGame(finalScore, finalKills, rank) {
   el.overBest.textContent = formatScore(save.best || 0);
   el.over.hidden = false;
   el.hud.hidden = true;
-  el.boost.hidden = true;
+  syncControlWidgets();
   input.setButtonBoost(false);
 }
 
@@ -452,7 +531,7 @@ function frame(now) {
       : world.leaderboard[0] || { x: 0, y: 0, radius: 12 };
 
   camera.follow(focus, paused ? 0 : dt, renderer.height, isTouchDevice());
-  renderer.draw(world, camera);
+  renderer.draw(world, camera, aimMarker(player));
 
   if (state === PLAYING) hud.update(world, dt);
 }
@@ -573,6 +652,22 @@ function aimPlayer(player) {
   player.wantsBoost = input.boosting;
 }
 
+/** La flecha solo tiene sentido en su esquema, con tu serpiente viva y jugando. */
+function aimMarker(player) {
+  if (effectiveScheme(controlScheme, isTouchDevice()) !== SCHEME.ARROW) return null;
+  if (state !== PLAYING || !player || !player.alive) return null;
+  AIM.x = player.x;
+  AIM.y = player.y;
+  AIM.radius = player.radius;
+  AIM.angle = player.targetAngle;
+  return AIM;
+}
+
+// Se reusa en vez de crear uno por cuadro: esto corre 60 veces por segundo y el
+// archivo ya hace lo mismo con NO_PELLETS. Lo lee el render dentro del mismo
+// cuadro y nadie se lo guarda, así que compartirlo no molesta a nadie.
+const AIM = { x: 0, y: 0, radius: 0, angle: 0 };
+
 function updateOnlineCounters() {
   const humans = net.players;
   el.boardPlayers.textContent = humans > 0 ? `${humans} 👤` : '';
@@ -608,6 +703,26 @@ function handleEvents(events) {
 }
 
 /**
+ * Qué controles se ven ahora mismo. Depende de tres cosas a la vez —el
+ * dispositivo, el estado del juego y el esquema elegido— y tenerlas en un solo
+ * sitio evita que se desincronicen al agregar la cuarta.
+ */
+function syncControlWidgets() {
+  const touch = isTouchDevice();
+  const playing = state === PLAYING;
+  el.boost.hidden = !(touch && playing);
+  el.controlsBtn.hidden = !(touch && !playing);
+  // El esquema guardado puede ser de un dispositivo distinto al de ahora mismo
+  // (un celular con mouse pareado, una laptop táctil): sin este cálculo,
+  // `input` quedaría en Joystick o Flecha sin nada que los alimente y la
+  // serpiente no giraría. `isTouchDevice()` se corrige sola apenas llega un
+  // toque real (ver `syncTouchClass`), así que el esquema guardado se retoma
+  // en cuanto ese toque llega.
+  input.setScheme(effectiveScheme(controlScheme, touch));
+  joystick.setVisible(touch && playing && controlScheme === SCHEME.JOYSTICK);
+}
+
+/**
  * Hay equipos con pantalla táctil y mouse a la vez, así que la detección empieza
  * por lo que dice el navegador y se corrige sola en cuanto el jugador toca la
  * pantalla. De esto dependen la ayuda del menú, el botón de acelerar y el zoom.
@@ -621,7 +736,7 @@ function syncTouchClass() {
   if (touch === lastTouchClass) return;
   lastTouchClass = touch;
   document.documentElement.classList.toggle('is-touch', touch);
-  if (touch && state === PLAYING) el.boost.hidden = false;
+  syncControlWidgets();
 }
 
 boot();

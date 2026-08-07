@@ -186,6 +186,43 @@ html, body {
 #boost-btn:active { transform: scale(0.9); background: rgba(14, 148, 136, 0.2); }
 #boost-btn svg { width: 27px; height: 27px; fill: currentColor; }
 
+/* ============ Joystick (táctil) ============ */
+
+#joystick {
+  position: absolute;
+  left: calc(16px + env(safe-area-inset-left, 0px));
+  /* Por encima del botón de sonido, que vive abajo del todo a la izquierda. */
+  bottom: calc(64px + var(--safe-bottom));
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(60, 95, 150, 0.28);
+  background: rgba(255, 255, 255, 0.42);
+  touch-action: none;
+  /* #ui es click-through por defecto y solo button/input se reactivan; sin
+     esto el aro deja pasar el dedo al canvas y el toque cuenta como boost. */
+  pointer-events: auto;
+  transition: background 0.12s;
+}
+
+#joystick[hidden] { display: none; }
+#joystick.is-active { background: rgba(255, 255, 255, 0.66); }
+
+#joystick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1.5px solid rgba(14, 148, 136, 0.5);
+  box-shadow: 0 3px 12px rgba(30, 60, 110, 0.2);
+  transform: translate(-50%, -50%);
+  /* El dedo tiene que llegar al aro, no quedarse en el stick. */
+  pointer-events: none;
+}
+
 /* ============ Pantallas ============ */
 
 .screen {
@@ -342,6 +379,69 @@ html, body {
 #sound-btn .icon-off { display: none; }
 #sound-btn.is-muted .icon-on { display: none; }
 #sound-btn.is-muted .icon-off { display: block; }
+
+/* ============ Controles ============ */
+
+#controls-btn {
+  position: absolute;
+  /* Mismo motivo que el botón de sonido: las pantallas son capas a pantalla
+     completa que vienen después en el DOM y si no, se comen el clic. */
+  z-index: 10;
+  left: calc(60px + env(safe-area-inset-left, 0px));
+  bottom: calc(12px + var(--safe-bottom));
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--edge);
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--muted);
+  /* Los tres esquemas son un concepto táctil: en escritorio no hay nada que
+     elegir, el mouse ya se comporta como Seguir. */
+  display: none;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.08s, color 0.12s;
+}
+
+.is-touch #controls-btn { display: grid; }
+#controls-btn[hidden] { display: none; }
+#controls-btn:active { transform: scale(0.92); color: var(--accent-deep); }
+#controls-btn svg { width: 21px; height: 21px; }
+
+.scheme-list {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 14px;
+}
+
+.scheme-option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  background: #f4f7fb;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.scheme-option:active { transform: scale(0.98); }
+.scheme-option.is-selected { border-color: var(--accent); background: #e6f6f4; }
+
+.scheme-option strong {
+  display: block;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.scheme-option span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.scheme-option.is-selected strong { color: var(--accent-deep); }
 
 button.primary, button.ghost {
   width: 100%;

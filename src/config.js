@@ -100,6 +100,26 @@ export const CAMERA = {
   followSmoothing: 9, // mayor = la cámara pega más a la cabeza
 };
 
+// Esquemas de control táctil. Estos números se sienten, no se calculan: si girar
+// cuesta demasiado o se pasa de vueltas, es aquí donde se toca.
+export const CONTROLS = {
+  // Con el puntero encima de la cabeza el ángulo salta de un lado a otro y la
+  // serpiente tiembla. Píxeles de pantalla. Se usa en Seguir y en Flecha.
+  pointerDeadzone: 20,
+  // Cuántos píxeles se mueve el puntero de Flecha por píxel de dedo. Por encima
+  // de 1 se gira sin arrastrar media pantalla.
+  arrowSensitivity: 1.5,
+  // Dónde nace el puntero de Flecha: delante de la cabeza, para que la serpiente
+  // salga recta en vez de pegar un volantazo en el primer cuadro.
+  arrowSeedDistance: 170,
+  // El puntero no se sale de la pantalla: si se pierde de vista hay que
+  // arrastrar a ciegas para traerlo de vuelta.
+  arrowScreenMargin: 24,
+  // Fracción del radio del aro por debajo de la cual el joystick no gira. Sin
+  // ella, apoyar el pulgar sin moverlo hace temblar la serpiente.
+  joystickDeadzone: 0.18,
+};
+
 // Paleta "Día claro": plana, sin halos ni viñeta.
 //
 // El fondo oscuro con neón se ve bien en una captura, pero una partida dura
@@ -116,6 +136,8 @@ export const THEME = {
   rimDarken: 0.26, // borde oscuro: sobre fondo claro, sin él los cuerpos se funden
   nameColor: 'rgba(26, 40, 68, 0.9)',
   nameHalo: 'rgba(255, 255, 255, 0.92)',
+  aimFill: 'rgba(255, 255, 255, 0.94)',
+  aimEdge: 'rgba(26, 40, 68, 0.55)',
   minimapFill: 'rgba(255, 255, 255, 0.74)',
   minimapEdge: 'rgba(60, 95, 150, 0.36)',
 };

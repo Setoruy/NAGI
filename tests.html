@@ -37,6 +37,10 @@ import { RemoteWorld } from './src/remote-world.js';
 import { Renderer } from './src/render.js';
 import { Camera } from './src/camera.js';
 import { FOOD, SNAKE } from './src/config.js';
+import {
+  SCHEME, SCHEMES, isScheme, clampToScreen, stickVector, vectorAngle, effectiveScheme,
+} from './src/controls.js';
+import { Input } from './src/input.js';
 
 const out = document.getElementById('out');
 let passed = 0, failed = 0;
@@ -590,6 +594,428 @@ check('setEnabled(false) apaga la música sin contexto previo', (() => {
     return false;
   }
   return m.enabled === false && m.running === false;
+})());
+
+// ---------------------------------------------------------------- controles
+group('controles · matemática');
+
+check('vectorAngle ignora la zona muerta', vectorAngle(0.05, 0, 0.2) === null);
+check('vectorAngle apunta a la derecha', near(vectorAngle(1, 0, 0.2), 0));
+check('vectorAngle apunta hacia abajo', near(vectorAngle(0, 1, 0.2), Math.PI / 2));
+
+check('stickVector no supera el radio', (() => {
+  const v = stickVector(300, 400, 50);
+  return near(Math.hypot(v.x, v.y), 50, 1e-9) && near(v.dist, 50, 1e-9);
+})());
+check('stickVector deja pasar lo que ya cabe', (() => {
+  const v = stickVector(3, 4, 50);
+  return near(v.x, 3) && near(v.y, 4) && near(v.dist, 5);
+})());
+check('stickVector conserva la dirección al recortar', (() => {
+  const v = stickVector(300, 400, 50);
+  return near(Math.atan2(v.y, v.x), Math.atan2(400, 300), 1e-9);
+})());
+check('stickVector aguanta el vector cero', (() => {
+  const v = stickVector(0, 0, 50);
+  return v.x === 0 && v.y === 0 && v.dist === 0;
+})());
+
+check('clampToScreen deja quieto lo que está dentro', (() => {
+  const p = clampToScreen(100, 100, 800, 600, 20);
+  return p.x === 100 && p.y === 100;
+})());
+check('clampToScreen mete de vuelta lo que se salió', (() => {
+  const p = clampToScreen(-500, 5000, 800, 600, 20);
+  return p.x === 20 && p.y === 580;
+})());
+
+check('isScheme acepta los tres y rechaza basura',
+  isScheme(SCHEME.FOLLOW) && isScheme(SCHEME.JOYSTICK) && isScheme(SCHEME.ARROW)
+  && !isScheme('cualquiera') && !isScheme(''));
+check('SCHEMES trae los tres con nombre y pista',
+  SCHEMES.length === 3 && SCHEMES.every((s) => s.id && s.name && s.hint));
+
+// Regresión: un esquema táctil guardado en una sesión anterior (celular con
+// mouse pareado, laptop táctil) no tiene quién lo alimente en un dispositivo
+// que el juego no clasifica como táctil ahora mismo. Sin esto, `sampleAngle`
+// se queda en la rama de Joystick o Flecha con nada moviéndola y la serpiente
+// no gira — ni con mouse ni desde la pantalla de controles, porque esa
+// pantalla ni siquiera se ve en un dispositivo no táctil.
+check('effectiveScheme cae a Seguir en un dispositivo no táctil, sea cual sea el guardado',
+  effectiveScheme(SCHEME.JOYSTICK, false) === SCHEME.FOLLOW &&
+  effectiveScheme(SCHEME.ARROW, false) === SCHEME.FOLLOW &&
+  effectiveScheme(SCHEME.FOLLOW, false) === SCHEME.FOLLOW);
+check('effectiveScheme respeta el guardado en un dispositivo táctil',
+  effectiveScheme(SCHEME.JOYSTICK, true) === SCHEME.JOYSTICK &&
+  effectiveScheme(SCHEME.ARROW, true) === SCHEME.ARROW &&
+  effectiveScheme(SCHEME.FOLLOW, true) === SCHEME.FOLLOW);
+
+group('controles · entrada');
+
+// `Input` solo necesita que su blanco sepa suscribir eventos. Con esto se prueba
+// la lógica del ángulo sin fabricar eventos de puntero.
+const fakeTarget = { addEventListener() {}, removeEventListener() {} };
+
+check('joystick: el vector manda el ángulo', (() => {
+  const i = new Input(fakeTarget);
+  i.setScheme(SCHEME.JOYSTICK);
+  i.setJoystickVector(0, 40, 40);
+  return near(i.sampleAngle(500, 300), Math.PI / 2, 1e-9);
+})());
+
+check('joystick: dentro de la zona muerta no gira', (() => {
+  const i = new Input(fakeTarget);
+  i.setScheme(SCHEME.JOYSTICK);
+  i.reset(0);
+  i.setJoystickVector(2, 2, 40);
+  return near(i.sampleAngle(500, 300), 0);
+})());
+
+check('joystick: soltar el stick mantiene el último rumbo', (() => {
+  const i = new Input(fakeTarget);
+  i.setScheme(SCHEME.JOYSTICK);
+  i.setJoystickVector(0, 40, 40);
+  const antes = i.sampleAngle(500, 300);
+  i.clearJoystick();
+  return near(i.sampleAngle(500, 300), antes, 1e-9);
+})());
+
+check('flecha: el puntero nace delante de la cabeza', (() => {
+  const i = new Input(fakeTarget);
+  i.setScheme(SCHEME.ARROW);
+  i.reset(0);
+  return near(i.sampleAngle(500, 300), 0, 1e-9);
+})());
+
+check('flecha: arrastrar el dedo gira el rumbo', (() => {
+  // nudgeAim recorta el puntero virtual contra window.innerWidth/innerHeight, así
+  // que una prueba de matemática de ángulos no puede depender de qué tan grande
+  // sea la ventana que ejecuta los tests. Se fija un tamaño amplio a propósito
+  // (ninguna dimensión real usada aquí se acerca al margen de recorte) y se
+  // restaura al terminar para no afectar otras pruebas.
+  const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+  const altoOriginal = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+  try {
+    const i = new Input(fakeTarget);
+    i.setScheme(SCHEME.ARROW);
+    i.reset(0);
+    const antes = i.sampleAngle(500, 300);   // siembra el puntero a la derecha
+    i.nudgeAim(0, 60);                       // el dedo baja
+    const despues = i.sampleAngle(500, 300);
+    return near(antes, 0, 1e-9) && despues > 0.2;
+  } finally {
+    Object.defineProperty(window, 'innerWidth', anchoOriginal);
+    Object.defineProperty(window, 'innerHeight', altoOriginal);
+  }
+})());
+
+check('flecha: sin sembrar, el arrastre no mueve nada', (() => {
+  const i = new Input(fakeTarget);
+  i.setScheme(SCHEME.ARROW);
+  i.reset(1.0);
+  i.nudgeAim(500, 500);   // se ignora: todavía no hay puntero
+  return near(i.sampleAngle(500, 300), 1.0, 1e-9);
+})());
+
+check('joystick: un solo dedo en el canvas ya acelera', (() => {
+  const i = new Input(fakeTarget);
+  i.setScheme(SCHEME.JOYSTICK);
+  i.pointers.set(1, { x: 0, y: 0 });
+  return i.boosting === true;
+})());
+
+check('seguir: un solo dedo NO acelera', (() => {
+  const i = new Input(fakeTarget);
+  i.pointers.set(1, { x: 0, y: 0 });
+  return i.boosting === false;
+})());
+
+check('seguir: dos dedos aceleran', (() => {
+  const i = new Input(fakeTarget);
+  i.pointers.set(1, { x: 0, y: 0 });
+  i.pointers.set(2, { x: 0, y: 0 });
+  return i.boosting === true;
+})());
+
+check('el teclado gana sobre cualquier esquema', (() => {
+  const i = new Input(fakeTarget);
+  i.setScheme(SCHEME.JOYSTICK);
+  i.setJoystickVector(0, 40, 40);
+  i.keys.add('KeyD');
+  return near(i.sampleAngle(500, 300), 0, 1e-9);
+})());
+
+// `_onPointerDown`/`_onPointerMove`/`_onPointerUp` nunca se probaron disparando
+// eventos de verdad: todo lo de arriba manipula el estado de `Input` a mano.
+// Para probar los manejadores tal cual, hacen falta eventos de puntero, pero
+// `Input` cuelga pointerdown/contextmenu del target que se le pasa y
+// pointermove/pointerup/pointercancel siempre de `window`, sin importar el
+// target. Disparar un evento real en `window` despertaría también a cada
+// `Input` de los checks de arriba: ninguno llama a `destroy()`, así que todos
+// dejan un listener real colgado de `window` para siempre. En vez de arriesgar
+// esa interferencia (o dejar más listeners colgando), se intercepta
+// `window.addEventListener` solo mientras se construye el `Input` de la
+// prueba, se capturan las funciones que `_bind()` intenta registrar, y se
+// restaura `window` de inmediato. Los checks de abajo llaman a esas funciones
+// directamente, como si fueran el evento, sin tocar el DOM real ni ningún
+// otro `Input` vivo.
+function makeCapturingInput() {
+  const handlers = {};
+  const target = {
+    addEventListener(type, fn) {
+      handlers[type] = fn;
+    },
+    removeEventListener() {},
+  };
+  const realAdd = window.addEventListener;
+  window.addEventListener = (type, fn) => {
+    handlers[type] = fn;
+  };
+  let input;
+  try {
+    input = new Input(target);
+  } finally {
+    window.addEventListener = realAdd;
+  }
+  return { input, handlers };
+}
+
+check('flecha: el primer pointermove sin pointerdown siembra el origen, no mueve de golpe', (() => {
+  // nudgeAim recorta contra window.innerWidth/innerHeight (ver el check de
+  // arriba "arrastrar el dedo gira el rumbo" para la misma razón).
+  const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+  const altoOriginal = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+  try {
+    const { input: i, handlers } = makeCapturingInput();
+    i.setScheme(SCHEME.ARROW);
+    i.reset(0);
+    // El loop del juego llama sampleAngle en cada cuadro, venga o no venga un
+    // evento de puntero: esto siembra el puntero virtual delante de la cabeza
+    // ANTES de que el mouse se haya movido ni una vez.
+    const antes = i.sampleAngle(500, 300);
+
+    // Primer pointermove real de la partida, sin pointerdown previo: así es
+    // como llega el mouse siempre, porque el botón está reservado para
+    // acelerar. Si este evento se leyera como delta contra un origen (0,0)
+    // nunca sembrado, la posición absoluta del cursor se restaría de la nada
+    // y el puntero virtual saltaría a un lugar arbitrario.
+    handlers.pointermove({ pointerType: 'mouse', clientX: 777, clientY: 555, preventDefault() {} });
+    const despuesPrimerMove = i.sampleAngle(500, 300);
+
+    // Segundo movimiento, chico: ahora sí hay un origen real, así que esto
+    // debe leerse como delta y girar un poco, no de golpe.
+    handlers.pointermove({ pointerType: 'mouse', clientX: 782, clientY: 560, preventDefault() {} });
+    const despuesSegundoMove = i.sampleAngle(500, 300);
+
+    const saltoEnPrimerMove = Math.abs(angleDelta(despuesPrimerMove, antes));
+    const giroChico = Math.abs(angleDelta(despuesSegundoMove, despuesPrimerMove));
+    return saltoEnPrimerMove < 1e-9 && giroChico > 0 && giroChico < 0.2;
+  } finally {
+    Object.defineProperty(window, 'innerWidth', anchoOriginal);
+    Object.defineProperty(window, 'innerHeight', altoOriginal);
+  }
+})());
+
+check('flecha: el relevo entre dedos no pega un salto', (() => {
+  // Ojo con lo que esto SÍ y NO cubre: mueve el mouse después del relevo para
+  // probar que un mouse sin pointerdown previo siembra limpio en vez de leer
+  // delta contra lo que haya quedado en `_dragX/_dragY`. Eso es real, pero no
+  // depende de las líneas que el handoff de `_onPointerUp` escribe: como el
+  // mouse entra con un tipo distinto al que sembró (`_dragPointerType` ya era
+  // 'touch' desde el primer `pointerdown`, antes de que el handoff corra),
+  // su rama toma el camino de "tipo distinto = re-siembra" pase lo que pase
+  // en el handoff. Borrar las asignaciones del handoff no cambiaría el
+  // resultado de este check. La prueba de abajo sí ejercita esas líneas.
+  const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+  const altoOriginal = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+  try {
+    const { input: i, handlers } = makeCapturingInput();
+    i.setScheme(SCHEME.ARROW);
+    i.reset(0);
+    const antes = i.sampleAngle(500, 300);
+
+    // Dos dedos apoyados: el primero dirige, el segundo solo acelera.
+    handlers.pointerdown({ pointerType: 'touch', pointerId: 1, clientX: 300, clientY: 300, preventDefault() {} });
+    handlers.pointerdown({ pointerType: 'touch', pointerId: 2, clientX: 320, clientY: 320, preventDefault() {} });
+
+    // Se levanta el dedo que dirigía: el que queda toma el mando desde SU
+    // propia posición (el handoff en _onPointerUp la siembra).
+    handlers.pointerup({ pointerType: 'touch', pointerId: 1 });
+    const despuesRelevo = i.sampleAngle(500, 300);
+
+    // Primer movimiento del MOUSE tras el relevo, sin pointerdown de mouse
+    // previo: así llega siempre, porque el botón está reservado para
+    // acelerar. Debe sembrar limpio contra la posición del mouse, no leerse
+    // como delta contra la del dedo que quedó al mando tras el relevo.
+    handlers.pointermove({ pointerType: 'mouse', clientX: 900, clientY: 100, preventDefault() {} });
+    const despuesPrimerMouseMove = i.sampleAngle(500, 300);
+
+    // Segundo movimiento del mouse, chico: ahora sí hay un origen real de
+    // mouse, así que esto debe leerse como delta y girar un poco, no de golpe.
+    handlers.pointermove({ pointerType: 'mouse', clientX: 905, clientY: 105, preventDefault() {} });
+    const despuesSegundoMouseMove = i.sampleAngle(500, 300);
+
+    const saltoEnRelevo = Math.abs(angleDelta(despuesRelevo, antes));
+    const saltoEnPrimerMouseMove = Math.abs(angleDelta(despuesPrimerMouseMove, despuesRelevo));
+    const giroChico = Math.abs(angleDelta(despuesSegundoMouseMove, despuesPrimerMouseMove));
+    return (
+      saltoEnRelevo < 1e-9 &&
+      saltoEnPrimerMouseMove < 1e-9 &&
+      giroChico > 0 &&
+      giroChico < 0.2
+    );
+  } finally {
+    Object.defineProperty(window, 'innerWidth', anchoOriginal);
+    Object.defineProperty(window, 'innerHeight', altoOriginal);
+  }
+})());
+
+check('flecha: el dedo que toma el mando en el relevo no hereda el origen de un mouse que se metió antes', (() => {
+  // Esta sí ejercita el handoff: el mouse se mete a mitad de gesto ANTES de
+  // que el relevo ocurra (re-sembrando `_dragX/_dragY/_dragPointerType` desde
+  // su propia posición), y recién después se suelta el primer dedo. Si el
+  // handoff de `_onPointerUp` no re-sembrara el origen desde la posición del
+  // dedo que toma el mando, `_dragPointerType` se quedaría en 'mouse': la
+  // guarda de tipo de la rama táctil vería un tipo distinto y trataría ese
+  // primer movimiento como una siembra nueva en vez de un delta real. El
+  // movimiento se lo comería sin girar nada, en vez del giro chico que se espera.
+  const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+  const altoOriginal = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+  try {
+    const { input: i, handlers } = makeCapturingInput();
+    i.setScheme(SCHEME.ARROW);
+    i.reset(0);
+    const antes = i.sampleAngle(500, 300);
+
+    // Dos dedos apoyados: el primero dirige, el segundo espera su turno.
+    handlers.pointerdown({ pointerType: 'touch', pointerId: 1, clientX: 300, clientY: 300, preventDefault() {} });
+    handlers.pointerdown({ pointerType: 'touch', pointerId: 2, clientX: 320, clientY: 320, preventDefault() {} });
+
+    // El mouse se mete a mitad de gesto, ANTES del relevo: re-siembra el
+    // origen desde su propia posición, lejos de cualquier dedo.
+    handlers.pointermove({ pointerType: 'mouse', clientX: 900, clientY: 100, preventDefault() {} });
+    const despuesMouseMove = i.sampleAngle(500, 300);
+
+    // Se levanta el dedo que dirigía: el que queda toma el mando. Si el
+    // handoff re-siembra bien, esto no mueve el puntero de Flecha todavía.
+    handlers.pointerup({ pointerType: 'touch', pointerId: 1 });
+    const despuesRelevo = i.sampleAngle(500, 300);
+
+    // Primer movimiento del dedo que tomó el mando: chico, relativo a SU
+    // propia posición (320,320), no a la del mouse (900,100).
+    handlers.pointermove({ pointerType: 'touch', pointerId: 2, clientX: 330, clientY: 330, preventDefault() {} });
+    const despuesTouchMove = i.sampleAngle(500, 300);
+
+    const saltoEnMouseMove = Math.abs(angleDelta(despuesMouseMove, antes));
+    const saltoEnRelevo = Math.abs(angleDelta(despuesRelevo, despuesMouseMove));
+    const giroChico = Math.abs(angleDelta(despuesTouchMove, despuesRelevo));
+    return (
+      saltoEnMouseMove < 1e-9 &&
+      saltoEnRelevo < 1e-9 &&
+      giroChico > 0 &&
+      giroChico < 0.2
+    );
+  } finally {
+    Object.defineProperty(window, 'innerWidth', anchoOriginal);
+    Object.defineProperty(window, 'innerHeight', altoOriginal);
+  }
+})());
+
+check('flecha: mover el mouse sin bajarlo tras dirigir con el dedo no pega un salto (equipo híbrido)', (() => {
+  // Regresión para el origen de arrastre compartido entre tipos de puntero:
+  // en un equipo híbrido (laptop con pantalla táctil, tablet con trackpad)
+  // el dedo puede sembrar el origen y, sin que se levante ni haya un
+  // pointerdown de mouse (el botón está reservado para acelerar), el mouse
+  // se mueve después. Si el origen no distinguiera de qué dispositivo es,
+  // ese movimiento se leería como delta contra la posición del dedo y el
+  // puntero de Flecha pegaría el mismo salto que ya se corrigió para el
+  // caso de un solo dispositivo.
+  const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+  const altoOriginal = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+  try {
+    const { input: i, handlers } = makeCapturingInput();
+    i.setScheme(SCHEME.ARROW);
+    i.reset(0);
+    const antes = i.sampleAngle(500, 300);
+
+    // El dedo dirige primero: siembra el origen de arrastre desde SU posición.
+    handlers.pointerdown({ pointerType: 'touch', pointerId: 1, clientX: 300, clientY: 300, preventDefault() {} });
+    const despuesTocar = i.sampleAngle(500, 300);
+
+    // El mouse se mueve sin haber bajado el botón nunca.
+    handlers.pointermove({ pointerType: 'mouse', clientX: 900, clientY: 100, preventDefault() {} });
+    const despuesMouseMove = i.sampleAngle(500, 300);
+
+    const saltoEnMouseMove = Math.abs(angleDelta(despuesMouseMove, despuesTocar));
+    return saltoEnMouseMove < 1e-9;
+  } finally {
+    Object.defineProperty(window, 'innerWidth', anchoOriginal);
+    Object.defineProperty(window, 'innerHeight', altoOriginal);
+  }
+})());
+
+check('flecha: un mouse que interviene a mitad de gesto no hace saltar el próximo movimiento del dedo', (() => {
+  // Caso simétrico al de arriba: acá es el dedo el que ya dirigía y el mouse el
+  // que se mete a mitad de gesto (sin pointerdown, como siempre). La rama de
+  // mouse ya se re-siembra sola ante el tipo distinto, así que ese movimiento
+  // no mueve el puntero de Flecha. El problema es lo que pasa DESPUÉS: si la
+  // rama táctil no tuviera el mismo guardia de tipo, el próximo pointermove del
+  // dedo calcularía su delta contra la posición que acaba de dejar el mouse
+  // (muy lejos de donde está el dedo), y el puntero de Flecha pegaría el mismo
+  // salto que este archivo ya corrigió, pero llegando por el lado del dedo.
+  const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+  const altoOriginal = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+  try {
+    const { input: i, handlers } = makeCapturingInput();
+    i.setScheme(SCHEME.ARROW);
+    i.reset(0);
+    const antes = i.sampleAngle(500, 300);
+
+    // El dedo dirige primero: siembra el origen de arrastre desde SU posición.
+    handlers.pointerdown({ pointerType: 'touch', pointerId: 1, clientX: 300, clientY: 300, preventDefault() {} });
+
+    // El mouse se mete a mitad de gesto, sin haber bajado el botón nunca: la
+    // rama de mouse detecta el tipo distinto y re-siembra desde su propia
+    // posición, sin mover el puntero de Flecha.
+    handlers.pointermove({ pointerType: 'mouse', clientX: 900, clientY: 100, preventDefault() {} });
+    const despuesMouseMove = i.sampleAngle(500, 300);
+
+    // El dedo se mueve de nuevo, cerca de donde ya estaba (no de donde quedó
+    // el mouse). Sin el guardia de tipo en la rama táctil, esto se leería como
+    // delta contra la posición del mouse y saltaría de golpe.
+    handlers.pointermove({ pointerType: 'touch', pointerId: 1, clientX: 310, clientY: 310, preventDefault() {} });
+    const despuesPrimerTouchMove = i.sampleAngle(500, 300);
+
+    // Segundo movimiento del dedo, chico: ahora sí hay un origen real de
+    // dedo, así que esto debe leerse como delta y girar un poco, no de golpe.
+    handlers.pointermove({ pointerType: 'touch', pointerId: 1, clientX: 315, clientY: 315, preventDefault() {} });
+    const despuesSegundoTouchMove = i.sampleAngle(500, 300);
+
+    const saltoEnMouseMove = Math.abs(angleDelta(despuesMouseMove, antes));
+    const saltoEnPrimerTouchMove = Math.abs(angleDelta(despuesPrimerTouchMove, despuesMouseMove));
+    const giroChico = Math.abs(angleDelta(despuesSegundoTouchMove, despuesPrimerTouchMove));
+    return (
+      saltoEnMouseMove < 1e-9 &&
+      saltoEnPrimerTouchMove < 1e-9 &&
+      giroChico > 0 &&
+      giroChico < 0.2
+    );
+  } finally {
+    Object.defineProperty(window, 'innerWidth', anchoOriginal);
+    Object.defineProperty(window, 'innerHeight', altoOriginal);
+  }
 })());
 
 // ---------------------------------------------------------------- resumen
