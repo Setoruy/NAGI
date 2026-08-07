@@ -58,10 +58,20 @@ export class Joystick {
     // el release de `window` en cambio hace que suelte pase lo que pase con la
     // captura; el guardia de `pointerId` de arriba ya filtra los punteros que
     // no son este.
+    // Rotar el celular con el stick apretado mueve el aro cientos de píxeles,
+    // y la geometría solo se mide al empezar el arrastre: el siguiente
+    // `pointermove` leería el dedo como si estuviera en el extremo del aro.
+    // Soltar es más honesto que seguir con medidas viejas.
+    this._onLayoutChange = () => {
+      if (this.pointerId !== null) this._release();
+    };
+
     this.root.addEventListener('pointerdown', this._onDown, opts);
     this.root.addEventListener('pointermove', this._onMove, opts);
     window.addEventListener('pointerup', this._onUp);
     window.addEventListener('pointercancel', this._onUp);
+    window.addEventListener('resize', this._onLayoutChange);
+    window.addEventListener('orientationchange', this._onLayoutChange);
   }
 
   /** Nadie la llama todavía —el widget vive tanto como la partida—, pero está
@@ -72,6 +82,8 @@ export class Joystick {
     this.root.removeEventListener('pointermove', this._onMove);
     window.removeEventListener('pointerup', this._onUp);
     window.removeEventListener('pointercancel', this._onUp);
+    window.removeEventListener('resize', this._onLayoutChange);
+    window.removeEventListener('orientationchange', this._onLayoutChange);
   }
 
   /**

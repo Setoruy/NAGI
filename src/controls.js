@@ -58,7 +58,7 @@ export function clampToScreen(x, y, width, height, margin = CONTROLS.arrowScreen
 /** Desplazamiento del stick respecto al centro, limitado al radio del aro. */
 export function stickVector(dx, dy, radius) {
   const dist = Math.hypot(dx, dy);
-  if (dist <= radius || dist === 0) return { x: dx, y: dy, dist };
+  if (dist <= radius) return { x: dx, y: dy, dist };
   const k = radius / dist;
   return { x: dx * k, y: dy * k, dist: radius };
 }

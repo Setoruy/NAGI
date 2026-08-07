@@ -656,8 +656,17 @@ function aimPlayer(player) {
 function aimMarker(player) {
   if (effectiveScheme(controlScheme, isTouchDevice()) !== SCHEME.ARROW) return null;
   if (state !== PLAYING || !player || !player.alive) return null;
-  return { x: player.x, y: player.y, radius: player.radius, angle: player.targetAngle };
+  AIM.x = player.x;
+  AIM.y = player.y;
+  AIM.radius = player.radius;
+  AIM.angle = player.targetAngle;
+  return AIM;
 }
+
+// Se reusa en vez de crear uno por cuadro: esto corre 60 veces por segundo y el
+// archivo ya hace lo mismo con NO_PELLETS. Lo lee el render dentro del mismo
+// cuadro y nadie se lo guarda, así que compartirlo no molesta a nadie.
+const AIM = { x: 0, y: 0, radius: 0, angle: 0 };
 
 function updateOnlineCounters() {
   const humans = net.players;
